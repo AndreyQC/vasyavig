@@ -16,13 +16,13 @@ importers:
         version: 6.43.6
       '@diplodoc/transform':
         specifier: ^4.77.5
-        version: 4.77.5(@types/markdown-it@13.0.9)(react@19.2.8)
+        version: 4.77.5(@types/markdown-it@13.0.9)(highlight.js@11.12.0)(react@19.2.8)
       '@gravity-ui/icons':
         specifier: ^2.21.0
         version: 2.21.0(react@19.2.8)
       '@gravity-ui/markdown-editor':
         specifier: ^15.44.0
-        version: 15.44.0(@diplodoc/cut-extension@1.1.6(@types/markdown-it@13.0.9)(markdown-it@13.0.2)(react@19.2.8))(@diplodoc/file-extension@0.2.4(@types/markdown-it@13.0.9)(markdown-it@13.0.2))(@diplodoc/tabs-extension@3.10.4(react@19.2.8))(@diplodoc/transform@4.77.5(@types/markdown-it@13.0.9)(react@19.2.8))(@gravity-ui/components@4.23.0(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(katex@0.16.47)(markdown-it@13.0.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 15.44.0(@diplodoc/cut-extension@1.1.6(@types/markdown-it@13.0.9)(markdown-it@13.0.2)(react@19.2.8))(@diplodoc/file-extension@0.2.4(@types/markdown-it@13.0.9)(markdown-it@13.0.2))(@diplodoc/tabs-extension@3.10.4(react@19.2.8))(@diplodoc/transform@4.77.5(@types/markdown-it@13.0.9)(highlight.js@11.12.0)(react@19.2.8))(@gravity-ui/components@4.23.0(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(highlight.js@11.12.0)(katex@0.16.47)(lowlight@3.3.0)(markdown-it@13.0.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@gravity-ui/uikit':
         specifier: ^7.47.1
         version: 7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -44,9 +44,15 @@ importers:
       github-slugger:
         specifier: 1.5.0
         version: 1.5.0
+      highlight.js:
+        specifier: ^11.12.0
+        version: 11.12.0
       i18next:
         specifier: ^26.3.6
         version: 26.3.6(typescript@5.8.3)
+      lowlight:
+        specifier: ^3.3.0
+        version: 3.3.0
       lvovich:
         specifier: ^2.1.0
         version: 2.1.0
@@ -1042,6 +1048,9 @@ packages:
   '@types/github-slugger@1.3.0':
     resolution: {integrity: sha512-J/rMZa7RqiH/rT29TEVZO4nBoDP9XJOjnbbIofg7GQKs4JIduEO3WLpte+6WeUz/TcrXKlY+bM7FYrp8yFB+3g==}
 
+  '@types/hast@3.0.5':
+    resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
+
   '@types/is-number@7.0.5':
     resolution: {integrity: sha512-NGmRpXeZg9qDX+AlmBeq4Xk9ruTMj0KfzspDCxTLAcpbts2EjojAvY6A1eumKHInMwGY4xHM8ILA9CHRHfUUWA==}
 
@@ -1070,6 +1079,9 @@ packages:
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
+
+  '@types/unist@3.0.3':
+    resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
   '@types/use-sync-external-store@0.0.6':
     resolution: {integrity: sha512-zFDAD+tlpf2r4asuHEj0XH6pY6i0g5NeAHPn+15wk3BV6JA69eERFXC1gyGThDkVa1zCyKr5jox1+2LbV/AMLg==}
@@ -1602,6 +1614,13 @@ packages:
   delaunator@5.1.0:
     resolution: {integrity: sha512-AGrQ4QSgssa1NGmWmLPqN5NY2KajF5MqxetNEO+o0n3ZwZZeTmt7bBnvzHWrmkZFxGgr4HdyFgelzgi06otLuQ==}
 
+  dequal@2.0.3:
+    resolution: {integrity: sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==}
+    engines: {node: '>=6'}
+
+  devlop@1.1.0:
+    resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
+
   dom-helpers@5.2.1:
     resolution: {integrity: sha512-nRCa7CK3VTrM2NmGkIy4cbK7IZlgBE/PYMn55rrXefr5xXDP0LdtfPnblFDoVdcAfslJ7or6iqAUnx0CCGIWQA==}
 
@@ -1743,6 +1762,14 @@ packages:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
     engines: {node: '>=8'}
 
+  highlight.js@11.11.2:
+    resolution: {integrity: sha512-oaXMACAU0kzOMXBjWpNcX+vlwSBCIAiZ9BHa7gA15NOTtT2L/l8OSZDuqS2XppOhZBPJ7hm4o8ep2kyuip2uEQ==}
+    engines: {node: '>=12.0.0'}
+
+  highlight.js@11.12.0:
+    resolution: {integrity: sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==}
+    engines: {node: '>=12.0.0'}
+
   html-encoding-sniffer@6.0.0:
     resolution: {integrity: sha512-CV9TW3Y3f8/wT0BRFc1/KAVQ3TUHiXmaAb6VW9vtiMFf7SLoMd1PdAc4W3KFOFETBJUb90KatHqlsZMWV+R9Gg==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=24.0.0}
@@ -1856,6 +1883,9 @@ packages:
   loose-envify@1.4.0:
     resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
     hasBin: true
+
+  lowlight@3.3.0:
+    resolution: {integrity: sha512-0JNhgFoPvP6U6lE/UdVsSq99tn6DhjjpAj5MxG49ewd2mOBVtwWYIT8ClyABhq198aXXODMU6Ox8DrGy/CpTZQ==}
 
   lru-cache@11.5.2:
     resolution: {integrity: sha512-4pfM1Ff0x50o0tQwb5ucw/RzNyD0/YJME6IVcStalZuMWxdt3sR3huStTtxz4PUmvZfRguvDejasvQ2kifR11g==}
@@ -2862,7 +2892,7 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
 
-  '@diplodoc/transform@4.77.5(@types/markdown-it@13.0.9)(react@19.2.8)':
+  '@diplodoc/transform@4.77.5(@types/markdown-it@13.0.9)(highlight.js@11.12.0)(react@19.2.8)':
     dependencies:
       '@diplodoc/cut-extension': 1.1.6(@types/markdown-it@13.0.9)(markdown-it@13.0.2)(react@19.2.8)
       '@diplodoc/file-extension': 0.2.4(@types/markdown-it@13.0.9)(markdown-it@13.0.2)
@@ -2887,6 +2917,8 @@ snapshots:
       slugify: 1.6.6
       svgo: 3.3.2
       ts-dedent: 2.3.0
+    optionalDependencies:
+      highlight.js: 11.12.0
     transitivePeerDependencies:
       - '@types/markdown-it'
       - react
@@ -3023,7 +3055,7 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
 
-  '@gravity-ui/markdown-editor@15.44.0(@diplodoc/cut-extension@1.1.6(@types/markdown-it@13.0.9)(markdown-it@13.0.2)(react@19.2.8))(@diplodoc/file-extension@0.2.4(@types/markdown-it@13.0.9)(markdown-it@13.0.2))(@diplodoc/tabs-extension@3.10.4(react@19.2.8))(@diplodoc/transform@4.77.5(@types/markdown-it@13.0.9)(react@19.2.8))(@gravity-ui/components@4.23.0(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(katex@0.16.47)(markdown-it@13.0.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@gravity-ui/markdown-editor@15.44.0(@diplodoc/cut-extension@1.1.6(@types/markdown-it@13.0.9)(markdown-it@13.0.2)(react@19.2.8))(@diplodoc/file-extension@0.2.4(@types/markdown-it@13.0.9)(markdown-it@13.0.2))(@diplodoc/tabs-extension@3.10.4(react@19.2.8))(@diplodoc/transform@4.77.5(@types/markdown-it@13.0.9)(highlight.js@11.12.0)(react@19.2.8))(@gravity-ui/components@4.23.0(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(highlight.js@11.12.0)(katex@0.16.47)(lowlight@3.3.0)(markdown-it@13.0.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@bem-react/classname': 1.8.0
       '@bem-react/classnames': 1.3.10
@@ -3038,7 +3070,7 @@ snapshots:
       '@diplodoc/cut-extension': 1.1.6(@types/markdown-it@13.0.9)(markdown-it@13.0.2)(react@19.2.8)
       '@diplodoc/file-extension': 0.2.4(@types/markdown-it@13.0.9)(markdown-it@13.0.2)
       '@diplodoc/tabs-extension': 3.10.4(react@19.2.8)
-      '@diplodoc/transform': 4.77.5(@types/markdown-it@13.0.9)(react@19.2.8)
+      '@diplodoc/transform': 4.77.5(@types/markdown-it@13.0.9)(highlight.js@11.12.0)(react@19.2.8)
       '@diplodoc/utils': 2.3.5(react@19.2.8)
       '@floating-ui/react': 0.27.20(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@gravity-ui/components': 4.23.0(@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -3083,6 +3115,9 @@ snapshots:
       ts-dedent: 2.2.0
       tslib: 2.8.1
       uuid: 11.0.5
+    optionalDependencies:
+      highlight.js: 11.12.0
+      lowlight: 3.3.0
 
   '@gravity-ui/uikit@7.47.1(@babel/runtime@7.29.7)(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
@@ -3501,6 +3536,10 @@ snapshots:
 
   '@types/github-slugger@1.3.0': {}
 
+  '@types/hast@3.0.5':
+    dependencies:
+      '@types/unist': 3.0.3
+
   '@types/is-number@7.0.5': {}
 
   '@types/js-cookie@3.0.6': {}
@@ -3528,6 +3567,8 @@ snapshots:
 
   '@types/trusted-types@2.0.7':
     optional: true
+
+  '@types/unist@3.0.3': {}
 
   '@types/use-sync-external-store@0.0.6': {}
 
@@ -4155,6 +4196,12 @@ snapshots:
     dependencies:
       robust-predicates: 3.0.3
 
+  dequal@2.0.3: {}
+
+  devlop@1.1.0:
+    dependencies:
+      dequal: 2.0.3
+
   dom-helpers@5.2.1:
     dependencies:
       '@babel/runtime': 7.29.7
@@ -4295,6 +4342,10 @@ snapshots:
 
   has-flag@4.0.0: {}
 
+  highlight.js@11.11.2: {}
+
+  highlight.js@11.12.0: {}
+
   html-encoding-sniffer@6.0.0:
     dependencies:
       '@exodus/bytes': 1.15.1
@@ -4408,6 +4459,12 @@ snapshots:
   loose-envify@1.4.0:
     dependencies:
       js-tokens: 4.0.0
+
+  lowlight@3.3.0:
+    dependencies:
+      '@types/hast': 3.0.5
+      devlop: 1.1.0
+      highlight.js: 11.11.2
 
   lru-cache@11.5.2: {}
 
