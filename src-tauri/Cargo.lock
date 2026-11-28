@@ -5009,6 +5009,7 @@ dependencies = [
  "anydoc",
  "base64 0.22.1",
  "cbc",
+ "encoding_rs",
  "futures-util",
  "hmac",
  "notify",

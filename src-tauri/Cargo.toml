@@ -26,6 +26,8 @@ tauri-plugin-dialog = "2.7.2"
 notify = "8.2.0"
 zspell = { version = "0.5.5", features = ["unstable-suggestions"] }
 anydoc = { path = "../vendor/anydoc" }
+# Декодирование csv в не-UTF-8 кодировках (cp1251/UTF-16) — версия повторяет anydoc
+encoding_rs = "0.8.35"
 
 # HTTP/SSE для ассистента: только OpenAI-совместимый endpoint модели.
 # В reqwest 0.13 `default-tls` — это rustls/aws-lc (C-сборка); берём явный

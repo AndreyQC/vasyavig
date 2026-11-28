@@ -11,13 +11,14 @@ import {
   openFolderDialog,
   readFile,
   readFileLatin1,
+  readFileTextAuto,
   renamePath,
   saveWorkspaceFileDialog,
   unwatchFolder,
   watchFolder,
   writeFile,
 } from "../hooks/useTauriFS";
-import {getFileKind, getFileName, getParentDir, joinPath, remapPath, replaceExtension} from "../lib/utils";
+import {getExtension, getFileKind, getFileName, getParentDir, joinPath, remapPath, replaceExtension} from "../lib/utils";
 import i18n from "../lib/i18n";
 import {pickNextColor, type PaletteColor, type RootInfo} from "../lib/rootColors";
 import {normalizePath, pathsLosingRoot, resolveRoot} from "../lib/roots";
@@ -420,7 +421,13 @@ export const useFileStore = create<FileState>((set, get) => ({
     try {
       // .eml может быть не-UTF-8 (8bit + windows-1251 и т.п.) — читаем
       // побайтово latin-1, декодирование по объявленному charset делает emlParser
-      const content = kind === "email" ? await readFileLatin1(path) : await readFile(path);
+      // .csv — Excel часто сохраняет в cp1251/UTF-16: автоопределение в Rust
+      const content =
+        kind === "email"
+          ? await readFileLatin1(path)
+          : kind === "text" && getExtension(path) === "csv"
+            ? await readFileTextAuto(path)
+            : await readFile(path);
       useEditorStore.getState().openTab({path, kind, content}, opts);
     } catch (e) {
       set({error: String(e)});

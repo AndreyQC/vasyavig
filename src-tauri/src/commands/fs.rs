@@ -23,6 +23,13 @@ pub async fn read_file_latin1(path: String) -> Result<String, String> {
     crate::services::file_service::read_file_latin1(Path::new(&path))
 }
 
+/// Читает текстовый файл с автоопределением кодировки: BOM UTF-8/UTF-16LE/BE,
+/// иначе строгий UTF-8, иначе Windows-1251 (csv из Excel, task 20261128_001).
+#[tauri::command]
+pub async fn read_file_text_auto(path: String) -> Result<String, String> {
+    crate::services::file_service::read_file_text_auto(Path::new(&path))
+}
+
 /// Атомарно записывает UTF-8 текст в файл.
 #[tauri::command]
 pub async fn write_file(path: String, content: String) -> Result<(), String> {

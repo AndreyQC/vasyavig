@@ -18,7 +18,7 @@ export async function openFileDialog(): Promise<string | null> {
       {name: "Markdown", extensions: ["md", "markdown", "yfm", "mdx"]},
       {
         name: "Text",
-        extensions: ["txt", "json", "py", "sql", "js", "ts", "jsx", "tsx", "yaml", "yml", "xml", "log", "rs", "go", "java", "cpp", "c", "h"],
+        extensions: [...TEXT_EXTENSIONS],
       },
       {name: "Office", extensions: [...OFFICE_EXTENSIONS]},
       {name: "Images", extensions: [...IMAGE_EXTENSIONS]},
@@ -54,6 +54,15 @@ export function readFile(path: string): Promise<string> {
  */
 export function readFileLatin1(path: string): Promise<string> {
   return invoke<string>("read_file_latin1", {path});
+}
+
+/**
+ * Читает текстовый файл с автоопределением кодировки (Rust): BOM
+ * UTF-8/UTF-16, иначе строгий UTF-8, иначе Windows-1251. Для csv — Excel
+ * часто сохраняет в cp1251/UTF-16 (task 20261128_001).
+ */
+export function readFileTextAuto(path: string): Promise<string> {
+  return invoke<string>("read_file_text_auto", {path});
 }
 
 export function writeFile(path: string, content: string): Promise<void> {
