@@ -135,6 +135,12 @@ function sanitizeFragment(html: string): string {
 /** Убрать служебную разметку transform: clipboard-якоря и кнопки кода. */
 function cleanTransformChrome(root: ParentNode): void {
   root.querySelectorAll("a.yfm-anchor").forEach((node) => node.remove());
+  // Спаны highlight.js (20261128_002): в письме палитры нет, стиль кода
+  // задаётся на pre целиком — разворачиваем hljs-спаны в текст (вложенные
+  // раскрываются при обходе: replaceWith сохраняет узлы детей).
+  root.querySelectorAll("span[class^='hljs-']").forEach((span) => {
+    span.replaceWith(...span.childNodes);
+  });
   root.querySelectorAll("div.yfm-code-floating-container").forEach((container) => {
     const pre = container.querySelector("pre");
     if (pre) container.replaceWith(pre);

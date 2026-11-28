@@ -7,6 +7,7 @@
  * Legacy `harness_ulid:`/`ulid:` читаются наравне.
  */
 import type transform from "@diplodoc/transform";
+import {defaultOptions as transformSanitizeDefaults} from "@diplodoc/transform/lib/sanitize";
 import type {UlidLinkMeta} from "./harnessIndex";
 import {parseUlidHref} from "./harnessUlidLink";
 import {parseVasEntityHref} from "./agent/masking/vasEntityLink";
@@ -31,9 +32,19 @@ export const PREVIEW_ALLOWED_SCHEMES = [
  *  sanitize-html, но отсутствует в его типах, поэтому приведение один раз здесь. */
 export type PreviewTransformOptions = NonNullable<Parameters<typeof transform>[1]>;
 
+/**
+ * Дефолты санитайзера transform (`md.js`: `options || defaultOptions` — без
+ * слияния). Частичные sanitizeOptions полностью заменяли allowlist: срезались
+ * ВСЕ class-атрибуты — включая `language-*` у код-блоков (подсветка превью
+ * и мермаид-блоки) и `id` у заголовков. Расширяем дефолты, меняя только
+ * схемы URI (task 20261128_002).
+ */
 export const PREVIEW_TRANSFORM_OPTIONS = {
   supportGithubAnchors: true,
-  sanitizeOptions: {allowedSchemes: PREVIEW_ALLOWED_SCHEMES},
+  sanitizeOptions: {
+    ...transformSanitizeDefaults,
+    allowedSchemes: PREVIEW_ALLOWED_SCHEMES,
+  },
 } as unknown as PreviewTransformOptions;
 
 /** Дефолтный URI-регексп DOMPurify + схемы `asset`, `ulid` и `vas-entity`. */

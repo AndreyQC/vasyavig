@@ -8,6 +8,16 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [react()],
 
+  resolve: {
+    alias: [
+      // @diplodoc/transform делает require('highlight.js') — полный пакет
+      // (~190 языков) утяжелил бы основной чанк (SplitPreview статический).
+      // Базовые языки (sql/js/ts/py/json/bash/yaml/xml/css и др.) — common.
+      // Точный матч по спецификатору: 'highlight.js/lib/core' не трогаем.
+      {find: /^highlight\.js$/, replacement: "highlight.js/lib/common"},
+    ],
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors
