@@ -1,4 +1,5 @@
 mod commands;
+mod launch;
 mod services;
 
 use std::sync::{Arc, Mutex};
@@ -45,8 +46,24 @@ fn disable_browser_accelerator_keys(_app: &tauri::AppHandle) {}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // «Открыть с помощью» (20261129_001): вторая инстанция гасится, её argv
+        // пересылается в первую. Должен быть ПЕРВЫМ плагином (требование плагина).
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            use tauri::{Emitter as _, Manager as _};
+
+            // cwd от плагина приходит строкой — резолвим относительные пути
+            let cwd = std::path::Path::new(&cwd);
+            let paths = launch::collect_launch_paths(&argv, cwd);
+            if paths.is_empty() {
+                return;
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.emit("open-file-request", serde_json::json!({ "paths": paths }));
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(launch::LaunchState(Mutex::new(Vec::new())))
         .manage(commands::watcher::WatcherState(Mutex::new(None)))
         .manage(Arc::new(services::agent_service::AgentService::new()))
         .invoke_handler(tauri::generate_handler![
@@ -74,9 +91,22 @@ pub fn run() {
             commands::agent::encrypt_text,
             commands::agent::resolve_crypto_token,
             commands::agent::validate_create_target,
+            commands::launch::take_launch_files,
             open_devtools,
         ])
         .setup(|_app| {
+            // Пути первого запуска (двойной клик в проводнике): фронт заберёт
+            // их командой take_launch_files после маунта — подписок ещё нет,
+            // emit из setup потерялся бы (задача 20261129_001)
+            use tauri::Manager as _;
+            let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let args: Vec<String> = std::env::args().collect();
+            let paths = launch::collect_launch_paths(&args, &cwd);
+            if !paths.is_empty() {
+                let state = _app.state::<launch::LaunchState>();
+                let mut guard = state.0.lock().expect("launch state poisoned");
+                guard.extend(paths);
+            }
             // Прогрев словарей в фоне (~4 МБ), чтобы первая проверка не тормозила
             std::thread::spawn(|| {
                 services::spell_service::service();

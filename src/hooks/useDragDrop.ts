@@ -1,11 +1,11 @@
 import {useEffect} from "react";
 import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
-import {getFileMetadata} from "./useTauriFS";
-import {useFileStore} from "../store/fileStore";
+import {openPaths} from "./openPaths";
 
 /**
  * Drag-and-drop файлов и папок в окно приложения (идея §9):
  * папка — ДОБАВЛЯЕТСЯ как корень workspace (не заменяет), файлы — в табы.
+ * Открытие путей — общий openPaths (с «Открыть с помощью», 20261129_001).
  */
 export function useDragDrop() {
   useEffect(() => {
@@ -17,7 +17,7 @@ export function useDragDrop() {
       getCurrentWebviewWindow()
         .onDragDropEvent((event) => {
           if (event.payload.type !== "drop") return;
-          void handleDrop(event.payload.paths);
+          void openPaths(event.payload.paths);
         })
         .then((fn) => {
           if (cancelled) {
@@ -35,20 +35,4 @@ export function useDragDrop() {
       unlisten?.();
     };
   }, []);
-}
-
-async function handleDrop(paths: string[]) {
-  const fileStore = useFileStore.getState();
-  for (const path of paths) {
-    try {
-      const meta = await getFileMetadata(path);
-      if (meta.isDir) {
-        await fileStore.addRootInteractive(path);
-      } else {
-        await fileStore.openFile(path);
-      }
-    } catch (e) {
-      fileStore.setError(String(e));
-    }
-  }
 }

@@ -43,6 +43,7 @@ import {isConfigFileName} from "./lib/agent/config";
 import {useFileWatcher} from "./hooks/useFileWatcher";
 import {useHotkeys} from "./hooks/useHotkeys";
 import {useDragDrop} from "./hooks/useDragDrop";
+import {useLaunchFiles} from "./hooks/useLaunchFiles";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import "./components/Sidebar/Sidebar.css";
 import "./components/EditorArea/EditorArea.css";
@@ -53,6 +54,7 @@ function App() {
   useFileWatcher();
   useHotkeys();
   useDragDrop();
+  useLaunchFiles();
 
   // Пользовательский словарь орфографии (слова, добавленные ранее)
   useEffect(() => {
