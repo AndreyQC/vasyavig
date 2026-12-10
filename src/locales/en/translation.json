@@ -27,6 +27,23 @@
     "recentWorkspaces": "Recent",
     "showRegistry": "Registry panel"
   },
+  "chrono": {
+    "switcher": "Catalog view mode",
+    "viewFiles": "File tree",
+    "viewChrono": "Chronograph",
+    "viewDocs": "Documentation only",
+    "docsSoon": "Reserved: coming in a future version",
+    "types": {
+      "plan": "plan",
+      "task": "task",
+      "checkpoint": "checkpoint"
+    },
+    "gapDays": "{{count}} d",
+    "empty": "No plans, tasks or checkpoints in harness_docs",
+    "emptyDay": "No documents found for this date",
+    "loading": "Reading harness_docs structure…",
+    "error": "Could not read harness_docs structure"
+  },
   "empty": {
     "hint": "Add a folder to the workspace and pick a Markdown/YFM file",
     "openFile": "Open file",

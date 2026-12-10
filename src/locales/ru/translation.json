@@ -27,6 +27,23 @@
     "recentWorkspaces": "Недавние",
     "showRegistry": "Панель справочника"
   },
+  "chrono": {
+    "switcher": "Режим просмотра каталога",
+    "viewFiles": "Дерево файлов",
+    "viewChrono": "Хронограф",
+    "viewDocs": "Только документация",
+    "docsSoon": "Зарезервировано: появится в следующей версии",
+    "types": {
+      "plan": "plan",
+      "task": "task",
+      "checkpoint": "checkpoint"
+    },
+    "gapDays": "{{count}} дн.",
+    "empty": "В harness_docs нет планов, задач и чекпойнтов",
+    "emptyDay": "Документы этой даты не найдены",
+    "loading": "Чтение структуры harness_docs…",
+    "error": "Не удалось прочитать структуру harness_docs"
+  },
   "empty": {
     "hint": "Добавьте папку в workspace и выберите Markdown/YFM файл",
     "openFile": "Открыть файл",

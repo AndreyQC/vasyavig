@@ -39,6 +39,13 @@ export interface RootInfo {
    * НЕ сериализуется в workspace-файл (serializeWorkspace пишет path/color).
    */
   harness?: boolean;
+  /**
+   * Корень сам является harness-репозиторием — в нём лежит `harness.yaml`
+   * (VSV-REQ-00001/00007, план R2). В отличие от `harness` не выставляется
+   * родителю, внутри которого просто лежит harness-репо: переключатель
+   * хронографа показывается только для настоящего корня.
+   */
+  harnessRoot?: boolean;
 }
 
 /**

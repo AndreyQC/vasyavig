@@ -59,6 +59,23 @@ describe("uiStore.pendingCreateKind (план 20261028_004, D3)", () => {
   });
 });
 
+describe("uiStore.treeView / chronoExpandedDate (VSV-REQ-00001/00004)", () => {
+  it("вид по умолчанию — файлы", () => {
+    expect(useUiStore.getState().treeView).toBe("files");
+    expect(useUiStore.getState().chronoExpandedDate).toBeNull();
+  });
+
+  it("смена вида запоминается, смена вида сбрасывает раскрытую дату", () => {
+    useUiStore.getState().setChronoExpandedDate("2026-12-10");
+    useUiStore.getState().setTreeView("chrono");
+    expect(useUiStore.getState().treeView).toBe("chrono");
+    expect(useUiStore.getState().chronoExpandedDate).toBeNull();
+    useUiStore.getState().setChronoExpandedDate("2026-12-10");
+    useUiStore.getState().setTreeView("files");
+    expect(useUiStore.getState().chronoExpandedDate).toBeNull();
+  });
+});
+
 describe("uiStore.quickOpenOpen / cursorPos (план 20261028_004, D5/D7)", () => {
   it("открытие/закрытие палитры", () => {
     useUiStore.getState().setQuickOpenOpen(true);

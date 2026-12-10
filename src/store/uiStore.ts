@@ -11,6 +11,13 @@ export type UiLang = "ru" | "en";
 export type SidebarMode = "tree" | "tasks" | "registry";
 
 /**
+ * Вид внутри режима `tree` (VSV-REQ-00001, план R1): файловое дерево,
+ * хронограф («дерево дат») или зарезервированный «только docs». Сессионный —
+ * в persist не попадает, как `sidebarMode`.
+ */
+export type TreeView = "files" | "chrono" | "docs";
+
+/**
  * Что показано в главной панели: документ активной вкладки или панель графа
  * (план 20261028_001, Q1). Граф — вкладка в верхней полосе главной панели,
  * закрывается крестиком, как обычная вкладка.
@@ -70,6 +77,10 @@ interface UiState {
   pendingMermaidEdit: MermaidEditRequest | null;
   /** Содержимое сайдбара; сессионное — в persist не попадает (partialize). */
   sidebarMode: SidebarMode;
+  /** Вид в режиме tree: файлы / хронограф / docs (VSV-REQ-00001, R1). */
+  treeView: TreeView;
+  /** Раскрытая в хронографе дата (`YYYY-MM-DD`), одна — аккордеон (R5). */
+  chronoExpandedDate: string | null;
   /** Открыта ли вкладка «Граф» в главной панели. */
   graphTabOpen: boolean;
   /** Какая вкладка главной панели активна. */
@@ -93,6 +104,9 @@ interface UiState {
 
   setTheme: (theme: ThemeMode) => void;
   setSidebarMode: (mode: SidebarMode) => void;
+  /** Переключение вида tree; смена вида закрывает раскрытую дату хронографа. */
+  setTreeView: (view: TreeView) => void;
+  setChronoExpandedDate: (date: string | null) => void;
   /** Открыть вкладку «Граф» и показать её. */
   openGraphTab: () => void;
   /** Закрыть вкладку «Граф» (главная панель возвращается к документу). */
@@ -140,6 +154,8 @@ export const useUiStore = create<UiState>()(
       pendingTocPath: null,
       pendingMermaidEdit: null,
       sidebarMode: "tree",
+      treeView: "files",
+      chronoExpandedDate: null,
       graphTabOpen: false,
       mainPane: "doc",
       quickOpenOpen: false,
@@ -149,6 +165,8 @@ export const useUiStore = create<UiState>()(
 
       setTheme: (theme) => set({theme}),
       setSidebarMode: (mode) => set({sidebarMode: mode}),
+      setTreeView: (view) => set({treeView: view, chronoExpandedDate: null}),
+      setChronoExpandedDate: (date) => set({chronoExpandedDate: date}),
       openGraphTab: () => set({graphTabOpen: true, mainPane: "graph"}),
       closeGraphTab: () => set({graphTabOpen: false, mainPane: "doc"}),
       setMainPane: (pane) => set({mainPane: pane}),

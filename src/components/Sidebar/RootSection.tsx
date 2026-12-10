@@ -10,6 +10,8 @@ import {getFileName} from "../../lib/utils";
 import {ROOT_PALETTE, type RootInfo} from "../../lib/rootColors";
 import {HARNESS_ICON} from "../harnessIcon";
 import {FileTreeNode} from "./FileTreeNode";
+import {ViewSwitcher} from "./ViewSwitcher";
+import {ChronoTree} from "./ChronoTree";
 
 interface Props {
   root: RootInfo;
@@ -37,6 +39,7 @@ export function RootSection({root}: Props) {
   const index = useFileStore((s) => s.roots.findIndex((r) => r.path === root.path));
   const rootsCount = useFileStore((s) => s.roots.length);
   const setPendingAliasPath = useUiStore((s) => s.setPendingAliasPath);
+  const treeView = useUiStore((s) => s.treeView);
   const {requestRemoveRoot} = useFileActions();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -130,6 +133,7 @@ export function RootSection({root}: Props) {
           {root.path}
         </Text>
       )}
+      {!collapsed && root.harnessRoot && <ViewSwitcher />}
       {paletteOpen && (
         <div className="root-color-picker" onMouseDown={(e) => e.stopPropagation()}>
           {ROOT_PALETTE.map((color) => (
@@ -153,13 +157,16 @@ export function RootSection({root}: Props) {
           <Loader size="s" className="root-section__loader" />
         )
       ) : (
-        !collapsed && (
+        !collapsed &&
+        (treeView === "chrono" && root.harnessRoot ? (
+          <ChronoTree repoRoot={root.path} />
+        ) : (
           <div className="root-section__tree">
             {tree.map((node) => (
               <FileTreeNode key={node.path} node={node} depth={0} />
             ))}
           </div>
-        )
+        ))
       )}
       {menu && (
         <div

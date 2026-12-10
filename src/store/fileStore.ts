@@ -153,15 +153,19 @@ async function refreshHarnessFlag(rootPath: string, set: SetPartial, get: () => 
   const inTree = !direct && treeContainsHarnessRepo(get().trees[rootPath] ?? []);
   const flag = direct || inTree;
   const current = get().roots.find((r) => r.path === rootPath);
-  if (!current || current.harness === flag || (!flag && current.harness === undefined)) return;
+  if (!current) return;
+  // harnessRoot — только собственный harness.yaml (детекция хронографа, R2),
+  // harness — также родитель, содержащий harness-репо в поддереве
+  const nextHarness = flag ? true : undefined;
+  const nextHarnessRoot = direct ? true : undefined;
+  if (current.harness === nextHarness && current.harnessRoot === nextHarnessRoot) return;
   set({
     roots: get().roots.map((r) => {
       if (r.path !== rootPath) return r;
-      if (flag) return {...r, harness: true};
-      // флаг «только true»: отсутствие свойства = не-harness (глубокие
-      // сравнения корней в тестах и потребители не видят лишнего поля)
-      const {harness: _harness, ...rest} = r;
-      return rest;
+      // флаги «только true»: отсутствие свойства = false (глубокие сравнения
+      // корней в тестах и потребители не видят лишних полей)
+      const {harness: _harness, harnessRoot: _harnessRoot, ...rest} = r;
+      return nextHarness ? {...rest, harness: true, ...(nextHarnessRoot ? {harnessRoot: true} : {})} : rest;
     }),
   });
 }

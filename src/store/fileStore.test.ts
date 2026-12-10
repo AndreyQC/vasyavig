@@ -118,6 +118,37 @@ describe("fileStore.addRoot", () => {
     expect(useFileStore.getState().notice).toBeNull();
   });
 
+  it("корень с harness.yaml получает harness и harnessRoot (детекция хронографа)", async () => {
+    setWorkspace();
+    (readFile as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) => {
+      if (p === "C:/docs/harness.yaml") return "project:\n  id: docs\n";
+      throw new Error("ENOENT");
+    });
+    await useFileStore.getState().addRoot("C:/docs");
+    const root = useFileStore.getState().roots[0];
+    expect(root.harness).toBe(true);
+    expect(root.harnessRoot).toBe(true);
+  });
+
+  it("родитель вложенного harness-репо: harness есть, harnessRoot нет", async () => {
+    setWorkspace();
+    (listDirectory as ReturnType<typeof vi.fn>).mockResolvedValue([
+      {
+        name: "nested",
+        path: "C:/docs/nested",
+        isDir: true,
+        children: [
+          {name: "harness.yaml", path: "C:/docs/nested/harness.yaml", isDir: false, children: null},
+        ],
+      },
+    ]);
+    (readFile as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("ENOENT"));
+    await useFileStore.getState().addRoot("C:/docs");
+    const root = useFileStore.getState().roots[0];
+    expect(root.harness).toBe(true);
+    expect(root).not.toHaveProperty("harnessRoot");
+  });
+
   it("не трогает открытые вкладки", async () => {
     setWorkspace();
     useEditorStore.getState().openTab({path: "E:/out/x.md", kind: "markdown", content: "x"});

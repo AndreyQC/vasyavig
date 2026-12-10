@@ -1,0 +1,246 @@
+/* Хронограф: вертикальная лента дат внутри общего скролла сайдбара.
+   Собственного overflow нет — иначе ломается sticky/скролл (урок §8). */
+.chrono-tree {
+  position: relative;
+  padding: 2px 0 var(--g-spacing-2) 20px;
+}
+
+/* непрерывная линия-рейка под бусинами */
+.chrono-tree::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 6px;
+  width: 1px;
+  background: var(--g-color-line-generic);
+}
+
+.chrono-tree__status {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-2) 0;
+}
+
+/* Липкий заголовок месяца: фон — тинт секции корня, чтобы перекрывать
+   содержимое при прокрутке (VSV-REQ-00002). */
+.chrono-tree__month {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin-left: -20px;
+  padding: var(--g-spacing-1) 0 var(--g-spacing-1) 20px;
+  background: var(--tint, var(--g-color-base-background));
+}
+
+.chrono-tree__month-label {
+  text-transform: capitalize;
+  letter-spacing: 0.04em;
+}
+
+.chrono-tree__day {
+  position: relative;
+  padding: 2px 0;
+  /* не прятать дату под липким заголовком месяца при автоскролле */
+  scroll-margin-top: 32px;
+}
+
+.chrono-tree__dot {
+  position: absolute;
+  top: 9px;
+  left: -18px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent, var(--g-color-base-brand));
+  box-shadow: 0 0 0 2px var(--tint, var(--g-color-base-background));
+}
+
+.chrono-tree__bead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 999px;
+  background: var(--g-color-base-float);
+  color: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.chrono-tree__bead:hover {
+  border-color: var(--g-color-line-generic-accent);
+}
+
+.chrono-tree__bead--expanded {
+  border-color: var(--accent, var(--g-color-base-brand));
+  box-shadow: 0 0 0 1px var(--accent, var(--g-color-base-brand));
+}
+
+.chrono-tree__date {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.chrono-tree__weekday {
+  color: var(--g-color-text-secondary);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.chrono-tree__chevron {
+  color: var(--g-color-text-secondary);
+}
+
+.chrono-tree__types {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: var(--g-spacing-1) 0 2px 12px;
+  padding-left: var(--g-spacing-2);
+  border-left: 1px dashed var(--g-color-line-generic);
+}
+
+.chrono-tree__type-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border: none;
+  border-radius: var(--g-border-radius-s);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chrono-tree__type-button:hover,
+.chrono-tree__type-button--open {
+  background: var(--g-color-base-simple-hover);
+}
+
+.chrono-tree__type-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.chrono-tree__type-dot--plan {
+  background: var(--g-color-base-info-heavy, #3f8cff);
+}
+
+.chrono-tree__type-dot--task {
+  background: var(--g-color-base-warning-heavy, #e0a000);
+}
+
+.chrono-tree__type-dot--checkpoint {
+  background: var(--g-color-base-positive-heavy, #2d9b4b);
+}
+
+.chrono-tree__type-name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--g-font-family-monospace, monospace);
+}
+
+.chrono-tree__count {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--g-color-base-neutral-hover);
+  color: var(--g-color-text-secondary);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.chrono-tree__files {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 2px 0 2px 18px;
+  list-style: none;
+}
+
+.chrono-tree__file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: none;
+  border-radius: var(--g-border-radius-s);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chrono-tree__file:hover {
+  background: var(--g-color-base-simple-hover);
+}
+
+.chrono-tree__file--active {
+  background: var(--g-color-base-selection);
+}
+
+.chrono-tree__file-icon {
+  flex-shrink: 0;
+  color: var(--g-color-text-secondary);
+}
+
+.chrono-tree__file-name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Плейсхолдер большого пропуска (VSV-REQ-00005): две точки и штрих,
+   подпись «N дн.» рядом; длинная линия не рисуется. */
+.chrono-tree__gap {
+  position: relative;
+  min-height: 36px;
+  padding: var(--g-spacing-1) 0 var(--g-spacing-1) 20px;
+}
+
+.chrono-tree__gap-dot {
+  position: absolute;
+  left: -18px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 50%;
+  background: var(--tint, var(--g-color-base-background));
+}
+
+.chrono-tree__gap-dot:first-of-type {
+  top: 2px;
+}
+
+.chrono-tree__gap-dot:nth-of-type(2) {
+  bottom: 2px;
+}
+
+.chrono-tree__gap-line {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: -14px;
+  width: 1px;
+  background: var(--g-color-line-generic);
+}
+
+.chrono-tree__gap-label {
+  display: block;
+  padding-left: var(--g-spacing-2);
+}
