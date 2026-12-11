@@ -1,8 +1,11 @@
 /* Хронограф: вертикальная лента дат внутри общего скролла сайдбара.
    Собственного overflow нет — иначе ломается sticky/скролл (урок §8). */
 .chrono-tree {
+  --chrono-indent: 20px;
+  /* левый край ярлыка месяца = край секции корня (её padding + отступ ленты) */
+  --chrono-edge-left: calc(var(--chrono-indent) + var(--g-spacing-2));
   position: relative;
-  padding: 2px 0 var(--g-spacing-2) 20px;
+  padding: 2px 0 var(--g-spacing-2) var(--chrono-indent);
 }
 
 /* непрерывная линия-рейка под бусинами */
@@ -23,27 +26,73 @@
   padding: var(--g-spacing-2) 0;
 }
 
-/* Липкий заголовок месяца: фон — тинт секции корня, чтобы перекрывать
-   содержимое при прокрутке (VSV-REQ-00002). */
+/* Месяц — отдельная секция: ярлык «касается края» секции корня, при
+   прокрутке липнет к верху, а прошедшие месяцы свёрнуты в карточку. */
+.chrono-tree__month-section {
+  position: relative;
+}
+
+.chrono-tree__month-section--collapsed {
+  margin-bottom: var(--g-spacing-1);
+}
+
 .chrono-tree__month {
   position: sticky;
   top: 0;
-  z-index: 3;
-  margin-left: -20px;
-  padding: var(--g-spacing-1) 0 var(--g-spacing-1) 20px;
-  background: var(--tint, var(--g-color-base-background));
+  z-index: 4;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: calc(100% + var(--chrono-edge-left) + var(--g-spacing-2));
+  margin: 0 calc(0px - var(--g-spacing-2)) 0 calc(0px - var(--chrono-edge-left));
+  padding: 6px var(--g-spacing-2) 6px var(--chrono-edge-left);
+  border: none;
+  border-top: 1px solid color-mix(in srgb, var(--accent, #888) 24%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent, #888) 24%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--accent, #888) 13%,
+    var(--tint, var(--g-color-base-background))
+  );
+  color: var(--g-color-text-primary);
+  text-align: left;
+  cursor: pointer;
 }
 
-.chrono-tree__month-label {
-  text-transform: capitalize;
-  letter-spacing: 0.04em;
+.chrono-tree__month:hover {
+  background: color-mix(
+    in srgb,
+    var(--accent, #888) 20%,
+    var(--tint, var(--g-color-base-background))
+  );
+}
+
+.chrono-tree__month-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.chrono-tree__month-year {
+  color: var(--g-color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.chrono-tree__month-chevron {
+  margin-left: auto;
+  color: var(--g-color-text-secondary);
+}
+
+.chrono-tree__month-body {
+  padding: 2px 0;
 }
 
 .chrono-tree__day {
   position: relative;
   padding: 2px 0;
-  /* не прятать дату под липким заголовком месяца при автоскролле */
-  scroll-margin-top: 32px;
+  /* не прятать дату под липким ярлыком месяца при автоскролле */
+  scroll-margin-top: 40px;
 }
 
 .chrono-tree__dot {
@@ -79,6 +128,30 @@
 .chrono-tree__bead--expanded {
   border-color: var(--accent, var(--g-color-base-brand));
   box-shadow: 0 0 0 1px var(--accent, var(--g-color-base-brand));
+}
+
+/* Сегодняшний день: акцентная бусина + подпись вместо будни. */
+.chrono-tree__bead--today {
+  border-color: var(--accent, var(--g-color-base-brand));
+  background: color-mix(
+    in srgb,
+    var(--accent, #888) 15%,
+    var(--g-color-base-float)
+  );
+}
+
+.chrono-tree__day--today .chrono-tree__dot {
+  box-shadow:
+    0 0 0 2px var(--tint, var(--g-color-base-background)),
+    0 0 0 4px color-mix(in srgb, var(--accent, #888) 45%, transparent);
+}
+
+.chrono-tree__today-label {
+  color: color-mix(in srgb, var(--accent, #888) 80%, var(--g-color-text-primary));
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .chrono-tree__date {

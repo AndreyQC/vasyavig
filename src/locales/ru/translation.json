@@ -39,6 +39,9 @@
       "checkpoint": "checkpoint"
     },
     "gapDays": "{{count}} дн.",
+    "today": "сегодня",
+    "expandMonth": "Развернуть {{month}}",
+    "collapseMonth": "Свернуть {{month}}",
     "empty": "В harness_docs нет планов, задач и чекпойнтов",
     "emptyDay": "Документы этой даты не найдены",
     "loading": "Чтение структуры harness_docs…",

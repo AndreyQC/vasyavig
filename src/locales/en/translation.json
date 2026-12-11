@@ -39,6 +39,9 @@
       "checkpoint": "checkpoint"
     },
     "gapDays": "{{count}} d",
+    "today": "today",
+    "expandMonth": "Expand {{month}}",
+    "collapseMonth": "Collapse {{month}}",
     "empty": "No plans, tasks or checkpoints in harness_docs",
     "emptyDay": "No documents found for this date",
     "loading": "Reading harness_docs structure…",
