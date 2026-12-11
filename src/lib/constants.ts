@@ -22,7 +22,6 @@ export const OFFICE_EXTENSIONS = [
   "odp",
   "rtf",
   "epub",
-  "csv",
   "pdf",
 ] as const;
 
@@ -38,6 +37,7 @@ export const HTML_EXTENSIONS = ["html", "htm"] as const;
 /** Расширения, открываемые в текстовом viewer (read-only, Monaco на этапе 5). */
 export const TEXT_EXTENSIONS = [
   "txt",
+  "csv",
   "json",
   "py",
   "sql",

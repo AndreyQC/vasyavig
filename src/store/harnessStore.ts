@@ -25,6 +25,11 @@ interface RepoIndex {
   /** Корень репозитория в исходной форме (для склейки путей). */
   repoRoot: string;
   byUlid: Record<string, HarnessIndexEntry>;
+  /**
+   * Записи реестра как есть — для потребителей, которым нужен полный список
+   * (граф документов: порядок реестра и записи с дублями ULID).
+   */
+  entries: HarnessIndexEntry[];
 }
 
 interface HarnessState {
@@ -33,7 +38,7 @@ interface HarnessState {
   version: number;
   /** Загрузить реестр для каталога файла (лениво, при открытии markdown-вкладки). */
   ensureIndex(dir: string): Promise<void>;
-  /** Событие watcher: путь == <root>/_docs_/_index/documents.jsonl — перечитать реестр. */
+  /** Событие watcher: путь == <root>/harness_docs/harness_index/documents.jsonl — перечитать реестр. */
   invalidatePath(path: string): void;
   /** Резолв ULID в записи реестра репозитория, которому принадлежит каталог. */
   resolveFor(dir: string, ulid: string):
@@ -75,10 +80,11 @@ export const useHarnessStore = create<HarnessState>((set, get) => ({
       content = await defaultReadProbe(harnessIndexPath(root)); // перезагрузка после инвалидации
       if (content === null) return; // реестр исчез — не блокируем просмотр
     }
-    const byUlid = buildUlidIndex(parseDocumentsJsonl(content));
+    const entries = parseDocumentsJsonl(content);
+    const byUlid = buildUlidIndex(entries);
     const repoRoot = root;
     set((s) => ({
-      indexes: {...s.indexes, [rootKey]: {repoRoot, byUlid}},
+      indexes: {...s.indexes, [rootKey]: {repoRoot, byUlid, entries}},
       version: s.version + 1,
     }));
   },
@@ -117,12 +123,14 @@ export const useHarnessStore = create<HarnessState>((set, get) => ({
 /**
  * Переход по ULID (план D5): резолв -> открытие документа вкладкой.
  * Неизвестный/неоднозначный — уведомление, просмотр не прерывается.
+ * `anchor` (Q9) пока только фиксируется: переход к месту — отдельная задача.
  */
-export async function openUlidTarget(dir: string, ulid: string): Promise<void> {
+export async function openUlidTarget(dir: string, ulid: string, anchor?: string): Promise<void> {
   const res = useHarnessStore.getState().resolveFor(dir, ulid);
   const fileStore = useFileStore.getState();
   if (res.status === "found") {
     await fileStore.openFile(normalizeJoin(res.repoRoot, res.entry.path));
+    if (anchor) fileStore.setNotice(i18n.t("harness.link.anchorSoon"));
     return;
   }
   if (res.status === "ambiguous") {

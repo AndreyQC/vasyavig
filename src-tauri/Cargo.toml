@@ -20,10 +20,41 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
+# «Открыть с помощью» из проводника: вторая инстанция гасится, её argv
+# пересылается в первую (задача 20261129_001)
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-dialog = "2.7.2"
 notify = "8.2.0"
 zspell = { version = "0.5.5", features = ["unstable-suggestions"] }
 anydoc = { path = "../vendor/anydoc" }
+# Декодирование csv в не-UTF-8 кодировках (cp1251/UTF-16) — версия повторяет anydoc
+encoding_rs = "0.8.35"
+
+# HTTP/SSE для ассистента: только OpenAI-совместимый endpoint модели.
+# В reqwest 0.13 `default-tls` — это rustls/aws-lc (C-сборка); берём явный
+# native-tls = schannel на Windows, без ring/aws-lc.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "stream", "system-proxy"] }
+futures-util = "0.3"
+# Отмена должна срабатывать и на «зависшем» стриме, не дожидаясь таймаута.
+tokio = { version = "1", features = ["time", "macros"] }
+
+# Fernet (AES-128-CBC + HMAC-SHA256) — чистые Rust-крейты, без OpenSSL.
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.10"
+
+# Отключение browser accelerator keys WebView2 (Ctrl+P = печать и пр.) —
+# версии повторяют транзитивные зависимости tauri/wry (Cargo.lock унифицирует)
+[target."cfg(windows)".dependencies]
+webview2-com = "0.38"
+windows-core = "0.61"
+
+# Тесты launch.rs (временные директории) — версия повторяет транзитивную
+[dev-dependencies]
+tempfile = "3"
 

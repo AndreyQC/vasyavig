@@ -10,6 +10,16 @@ import {anchorNavigationExtension} from "../../lib/anchorNavigationExtension";
 import {imageSrcExtension} from "../../lib/imageSrcExtension";
 import {mermaidWysiwygExtension} from "../../lib/mermaidWysiwygExtension";
 import {harnessUlidExtension} from "../../lib/harnessUlidExtension";
+import {harnessUlidMarkupExtension} from "../../lib/harnessUlidMarkupExtension";
+import {vasEntityExtension} from "../../lib/vasEntityExtension";
+import {vasEntityMarkupExtension} from "../../lib/vasEntityMarkupExtension";
+import {registryHighlightExtension} from "../../lib/registryHighlightExtension";
+import {cursorPosExtension, cursorPosMarkupExtension} from "../../lib/cursorPosExtension";
+import {
+  selectionMarkupExtension,
+  selectionPmExtension,
+} from "../../lib/agent/selectionExtension";
+import {useSelectionStore} from "../../store/selectionStore";
 import {useHarnessStore} from "../../store/harnessStore";
 import {setMermaidTheme} from "../../lib/mermaidRenderer";
 import {combineExtensions} from "../../lib/combineExtensions";
@@ -34,6 +44,17 @@ export function MarkdownEditor({path, initialContent}: Props) {
       md: {html: true, breaks: true, linkify: true},
       initial: {markup: initialContent, mode: "wysiwyg"},
       experimental: {preserveEmptyRows: true},
+      // Markup-режим: подсветка/клики по harness-ulid:-ссылкам (task 20261027_004)
+      // + позиция курсора для статус-бара (план 20261028_004, D5)
+      markupConfig: {
+        extensions: [
+          harnessUlidMarkupExtension(path),
+          cursorPosMarkupExtension(),
+          selectionMarkupExtension(path),
+          // сущности vas-entity: чипы + команды разметки (T3)
+          vasEntityMarkupExtension(path),
+        ],
+      },
       wysiwygConfig: {
         extensions: combineExtensions(
           spellcheckExtension(),
@@ -48,6 +69,14 @@ export function MarkdownEditor({path, initialContent}: Props) {
           mermaidWysiwygExtension(path),
           // harness-yaml: ULID-ссылки в WYSIWYG (task 20261025_001, D7)
           harnessUlidExtension(path),
+          // позиция курсора для статус-бара (план 20261028_004, D5)
+          cursorPosExtension(),
+          // выделение для get_selection / контекст-чипов (Phase 8.2)
+          selectionPmExtension(path),
+          // сущности vas-entity: чипы + команды разметки (T3)
+          vasEntityExtension(path),
+          // подсветка форм справочника в неразмеченном тексте (T6-3)
+          registryHighlightExtension(getParentDir(path)),
         ),
       },
     },
@@ -57,7 +86,10 @@ export function MarkdownEditor({path, initialContent}: Props) {
   // editor-instance доступен кнопкам тулбара (phase 4)
   useEffect(() => {
     registerEditor(path, editor);
-    return () => unregisterEditor(path);
+    return () => {
+      unregisterEditor(path);
+      useSelectionStore.getState().clearFor(path);
+    };
   }, [editor, path]);
 
   // harness-репозиторий: лениво загрузить реестр ULID для каталога файла (D4)

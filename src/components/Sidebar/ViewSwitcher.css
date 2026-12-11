@@ -1,0 +1,14 @@
+/* Переключатель вида под строкой пути harness-корня (VSV-REQ-00001) */
+.view-switcher {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0 0 var(--g-spacing-2) 20px;
+  padding: 2px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-float);
+}
+
+.view-switcher__soon {
+  display: inline-flex;
+}

@@ -10,6 +10,7 @@ import "@gravity-ui/uikit/styles/styles.css";
 import "@gravity-ui/markdown-editor/styles/styles.css";
 import "./styles/root-colors.css";
 import "./styles/global.css";
+import "./styles/codeHighlight.css";
 
 // Toaster обязателен: MarkdownEditorView использует useToaster (без провайдера — белый экран)
 const toaster = new Toaster();

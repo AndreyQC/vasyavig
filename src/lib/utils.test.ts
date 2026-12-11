@@ -39,13 +39,13 @@ describe("getFileKind", () => {
   });
 
   it("текстовые расширения -> text", () => {
-    for (const p of ["a.txt", "a.json", "a.py", "a.yaml", "a.rs"]) {
+    for (const p of ["a.txt", "a.json", "a.py", "a.yaml", "a.rs", "a.csv"]) {
       expect(getFileKind(p)).toBe("text");
     }
   });
 
   it("офисные расширения -> office", () => {
-    for (const p of ["a.docx", "a.xlsx", "a.pdf", "a.ppt", "a.csv", "a.rtf", "a.epub"]) {
+    for (const p of ["a.docx", "a.xlsx", "a.pdf", "a.ppt", "a.rtf", "a.epub"]) {
       expect(getFileKind(p)).toBe("office");
     }
   });

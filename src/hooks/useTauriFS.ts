@@ -18,7 +18,7 @@ export async function openFileDialog(): Promise<string | null> {
       {name: "Markdown", extensions: ["md", "markdown", "yfm", "mdx"]},
       {
         name: "Text",
-        extensions: ["txt", "json", "py", "sql", "js", "ts", "jsx", "tsx", "yaml", "yml", "xml", "log", "rs", "go", "java", "cpp", "c", "h"],
+        extensions: [...TEXT_EXTENSIONS],
       },
       {name: "Office", extensions: [...OFFICE_EXTENSIONS]},
       {name: "Images", extensions: [...IMAGE_EXTENSIONS]},
@@ -56,6 +56,15 @@ export function readFileLatin1(path: string): Promise<string> {
   return invoke<string>("read_file_latin1", {path});
 }
 
+/**
+ * Читает текстовый файл с автоопределением кодировки (Rust): BOM
+ * UTF-8/UTF-16, иначе строгий UTF-8, иначе Windows-1251. Для csv — Excel
+ * часто сохраняет в cp1251/UTF-16 (task 20261128_001).
+ */
+export function readFileTextAuto(path: string): Promise<string> {
+  return invoke<string>("read_file_text_auto", {path});
+}
+
 export function writeFile(path: string, content: string): Promise<void> {
   return invoke("write_file", {path, content});
 }
@@ -63,6 +72,29 @@ export function writeFile(path: string, content: string): Promise<void> {
 /** Создаёт пустой файл (ошибка, если уже существует). */
 export function createFile(path: string): Promise<void> {
   return invoke("create_file", {path});
+}
+
+/** Создаёт каталог (ошибка, если уже существует). */
+export function createDir(path: string): Promise<void> {
+  return invoke("create_dir", {path});
+}
+
+export interface CreateTarget {
+  /** Абсолютный путь от исходного корня; родитель проверен канонизацией. */
+  absolutePath: string;
+  relativePath: string;
+}
+
+/**
+ * Проверка цели `propose_create` в Rust (Phase 8.2): родитель существует и
+ * канонизируется внутри корня, symlink-выход/абсолютные пути/`..` запрещены,
+ * файла ещё нет, расширение разрешено. Команда ничего не пишет.
+ */
+export function validateCreateTarget(
+  root: string,
+  relativePath: string,
+): Promise<CreateTarget> {
+  return invoke("validate_create_target", {root, relativePath});
 }
 
 /** Удаляет файл или папку (папки — рекурсивно). */
@@ -127,6 +159,21 @@ export async function saveWorkspaceFileDialog(defaultPath?: string): Promise<str
   const selected = await save({
     defaultPath,
     filters: [{name: "Vasyavig workspace", extensions: ["vasyavig-workspace"]}],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/**
+ * Диалог «Сохранить письмо HTML» (Phase 8.4): экспорт .html — действие
+ * пользователя, в propose_* путь не входит.
+ */
+export async function saveEmailHtmlDialog(defaultPath: string): Promise<string | null> {
+  const selected = await save({
+    defaultPath,
+    filters: [
+      {name: "HTML", extensions: ["html"]},
+      {name: "All files", extensions: ["*"]},
+    ],
   });
   return typeof selected === "string" ? selected : null;
 }

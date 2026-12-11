@@ -1,0 +1,126 @@
+/*
+ * Подсветка синтаксиса код-блоков (task 20261128_002).
+ *
+ * Источник правил — глобальный @diplodoc/transform/dist/css/yfm.css
+ * (`.yfm .hljs*`): базовый текст и токены красятся через публичные
+ * переменные `--yfm-color-hljs-<token>` со светлыми `-private` fallback.
+ * Пакет определяет эти переменные только для :root светлой темы, поэтому:
+ *
+ * 1. Превью: без переопределений в тёмной теме текст красился #444 на
+ *    тёмном фоне. Определяем полный набор публичных переменных на
+ *    `g-root_theme_*` (<body>, конвенция как в root-colors.css) —
+ *    наследуются всем деревом, public var перебивает -private fallback
+ *    в каждом правиле yfm.css.
+ * 2. WYSIWYG: у код-блоков редактора нет предка `.yfm` (правила yfm.css
+ *    не действуют) — секция `.md-editor` повторяет группы yfm.css напрямую
+ *    со ссылками на те же переменные, палитры темизируются автоматически.
+ *
+ * Палитры — по образцу GitHub Light / GitHub Dark Default (привычные,
+ * контрастные). Мермаид-блоки не затрагиваются (свой nodeView/рендер).
+ */
+
+.g-root_theme_light {
+  --yfm-color-hljs-subst: #24292e; /* базовый текст кода */
+  --yfm-color-hljs-comment: #6a737d;
+  --yfm-color-hljs-deletion: #032f62; /* string/number/type/quote */
+  --yfm-color-hljs-section: #6f42c1; /* title/section (bold) */
+  --yfm-color-hljs-pseudo: #e36209; /* variable/link/regexp */
+  --yfm-color-hljs-literal: #005cc5; /* true/false/null */
+  --yfm-color-hljs-addition: #22863a; /* built_in/bullet/code */
+  --yfm-color-hljs-meta: #6f42c1;
+  --yfm-color-hljs-meta-string: #032f62;
+  --yfm-color-hljs-background: #f6f8fa; /* fallback: реальный фон — --yfm-color-code-background */
+}
+
+.g-root_theme_dark {
+  --yfm-color-hljs-subst: var(--g-color-text-primary);
+  --yfm-color-hljs-comment: #8b949e;
+  --yfm-color-hljs-deletion: #79c0ff;
+  --yfm-color-hljs-section: #d2a8ff;
+  --yfm-color-hljs-pseudo: #ffa657;
+  --yfm-color-hljs-literal: #79c0ff;
+  --yfm-color-hljs-addition: #7ee787;
+  --yfm-color-hljs-meta: #d2a8ff;
+  --yfm-color-hljs-meta-string: #a5d6ff;
+  --yfm-color-hljs-background: #161b22;
+}
+
+/*
+ * WYSIWYG (класс на MarkdownEditorView, MarkdownEditor.tsx): зеркала групп
+ * селекторов yfm.css. В превью эти правила не нужны — там работают `.yfm`
+ * правила из yfm.css с теми же переменными.
+ */
+
+.md-editor .hljs,
+.md-editor .hljs-subst {
+  color: var(--yfm-color-hljs-subst);
+}
+
+.md-editor .hljs-comment {
+  color: var(--yfm-color-hljs-comment);
+}
+
+/* keyword/attribute/selector-tag/meta-keyword/doctag/name — только bold,
+   как в yfm.css */
+.md-editor .hljs-keyword,
+.md-editor .hljs-attribute,
+.md-editor .hljs-selector-tag,
+.md-editor .hljs-meta-keyword,
+.md-editor .hljs-doctag,
+.md-editor .hljs-name {
+  font-weight: 600;
+}
+
+.md-editor .hljs-type,
+.md-editor .hljs-string,
+.md-editor .hljs-number,
+.md-editor .hljs-selector-id,
+.md-editor .hljs-selector-class,
+.md-editor .hljs-quote,
+.md-editor .hljs-template-tag,
+.md-editor .hljs-deletion {
+  color: var(--yfm-color-hljs-deletion);
+}
+
+.md-editor .hljs-title,
+.md-editor .hljs-section {
+  color: var(--yfm-color-hljs-section);
+  font-weight: 600;
+}
+
+.md-editor .hljs-regexp,
+.md-editor .hljs-symbol,
+.md-editor .hljs-variable,
+.md-editor .hljs-template-variable,
+.md-editor .hljs-link,
+.md-editor .hljs-selector-attr,
+.md-editor .hljs-selector-pseudo {
+  color: var(--yfm-color-hljs-pseudo);
+}
+
+.md-editor .hljs-literal {
+  color: var(--yfm-color-hljs-literal);
+}
+
+.md-editor .hljs-built_in,
+.md-editor .hljs-bullet,
+.md-editor .hljs-code,
+.md-editor .hljs-addition {
+  color: var(--yfm-color-hljs-addition);
+}
+
+.md-editor .hljs-meta {
+  color: var(--yfm-color-hljs-meta);
+}
+
+.md-editor .hljs-meta-string {
+  color: var(--yfm-color-hljs-meta-string);
+}
+
+.md-editor .hljs-emphasis {
+  font-style: italic;
+}
+
+.md-editor .hljs-strong {
+  font-weight: 600;
+}

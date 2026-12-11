@@ -1,6 +1,9 @@
 import {create} from "zustand";
-import {getExtension, getFileName, isMdYfmSwap, remapPath, type FileKind} from "../lib/utils";
+import {getExtension, getFileName, getParentDir, isMdYfmSwap, remapPath, type FileKind} from "../lib/utils";
 import {saveFileDialog, writeFile} from "../hooks/useTauriFS";
+import {updateEntitiesIndexForContent} from "../lib/entitiesIndex";
+import {useUiStore} from "./uiStore";
+import {useSelectionStore} from "./selectionStore";
 
 export type EditorMode = "wysiwyg" | "markup" | "split";
 
@@ -93,13 +96,20 @@ export const useEditorStore = create<EditorState>((set, get) => {
     activePath: null,
 
     openTab: ({path, kind, content}, opts) => {
-      const existing = get().tabs.find((t) => t.path === path);
+      // D-15 (приёмка 20261108_001): пути из разных источников (дерево, скан
+      // репо, drag-and-drop) различаются сепараторами/регистром — точное
+      // сравнение плодило дубли вкладок одного файла. Канон для поиска —
+      // как в readDocContents скана: слеши вперёд + lowercase.
+      const canonical = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+      const existing = get().tabs.find((t) => canonical(t.path) === canonical(path));
       if (existing) {
         // закреплённое открытие уже открытого файла (двойной клик) закрепляет
         // вкладку; preview-открытие лишь активирует её, статус не меняя
         set((s) => ({
-          tabs: opts?.preview ? s.tabs : s.tabs.map((t) => (t.path === path ? {...t, preview: false} : t)),
-          activePath: path,
+          tabs: opts?.preview
+            ? s.tabs
+            : s.tabs.map((t) => (t.path === existing.path ? {...t, preview: false} : t)),
+          activePath: existing.path,
         }));
         return;
       }
@@ -130,7 +140,13 @@ export const useEditorStore = create<EditorState>((set, get) => {
       });
     },
 
-    setActiveTab: (path) => set({activePath: path}),
+    setActiveTab: (path) => {
+      // курсор и выделение прошлой вкладки больше не актуальны; новый
+      // редактор пришлёт своё состояние при монтировании (8.2)
+      useUiStore.getState().setCursorPos(null);
+      useSelectionStore.getState().clearFor();
+      set({activePath: path});
+    },
 
     updateContent: (path, content) => {
       set((s) => ({
@@ -163,6 +179,11 @@ export const useEditorStore = create<EditorState>((set, get) => {
           t.path === path ? {...t, savedContent: t.content, dirty: false} : t,
         ),
       }));
+      // T3 (план 20261105_001, T3-11): инкремент словаря сущностей разметкой
+      // сохранённого документа; сбой не ломает сохранение (индекс — кэш).
+      if (tab.kind === "markdown") {
+        void updateEntitiesIndexForContent(getParentDir(path), tab.content);
+      }
       return null;
     },
 

@@ -1,11 +1,15 @@
 import {Button, Icon, Tooltip} from "@gravity-ui/uikit";
-import {ChartLine, FloppyDisk, ListUl, MagicWand} from "@gravity-ui/icons";
+import {ChartLine, FloppyDisk, ListUl, MagicWand, Persons} from "@gravity-ui/icons";
 import {useTranslation} from "react-i18next";
 import {useEditorStore} from "../../store/editorStore";
+import {useUiStore} from "../../store/uiStore";
 import {useSaveActions} from "../../hooks/useSaveActions";
 import {useMarkdownTools} from "../../hooks/useMarkdownTools";
+import {isConfigFileName} from "../../lib/agent/config";
 import {ModeSwitcher} from "./ModeSwitcher";
 import {HarnessLinksButton} from "./HarnessLinksButton";
+import {NerButton} from "./NerButton";
+import {EntityMarkButton} from "./EntityMarkButton";
 
 interface Props {
   path: string;
@@ -16,12 +20,17 @@ export function MainToolbar({path}: Props) {
   const {t} = useTranslation();
   const dirty = useEditorStore((s) => s.tabs.find((tab) => tab.path === path)?.dirty ?? false);
   const kind = useEditorStore((s) => s.tabs.find((tab) => tab.path === path)?.kind);
-  const {saveActive, saveActiveAs} = useSaveActions();
+  const hasDirty = useEditorStore((s) => s.tabs.some((tab) => tab.dirty));
+  const {saveActive, saveActiveAs, saveAll} = useSaveActions();
   const {restoreUrls, startToc, insertMermaid} = useMarkdownTools(path);
+  // T6-3: глобальный флаг подсветки форм справочника (декорации — WYSIWYG-only)
+  const registryHighlight = useUiStore((s) => s.registryHighlight);
+  const setRegistryHighlight = useUiStore((s) => s.setRegistryHighlight);
 
   const isMarkdown = kind === "markdown";
-  // полный цикл правки/сохранения — у markdown и text (design D5)
-  const savable = isMarkdown || kind === "text";
+  // полный цикл правки/сохранения — у markdown и text (design D5);
+  // vasyavig.yaml read-only — правки только через форму настроек (Phase 8.1)
+  const savable = (isMarkdown || kind === "text") && !isConfigFileName(path);
 
   return (
     <div className="main-toolbar">
@@ -45,6 +54,20 @@ export function MainToolbar({path}: Props) {
               </span>
             </Tooltip>
             <HarnessLinksButton path={path} />
+            <NerButton path={path} />
+            <EntityMarkButton path={path} />
+            <Tooltip content={t("tools.registryHighlightTooltip")}>
+              <span>
+                <Button
+                  view="flat"
+                  selected={registryHighlight}
+                  onClick={() => setRegistryHighlight(!registryHighlight)}
+                >
+                  <Icon data={Persons} />
+                  {t("tools.registryHighlight")}
+                </Button>
+              </span>
+            </Tooltip>
             <Tooltip content={t("tools.mermaidTooltip")}>
               <span>
                 <Button view="flat" onClick={insertMermaid}>
@@ -58,6 +81,13 @@ export function MainToolbar({path}: Props) {
       </div>
       <div className="main-toolbar__center">{isMarkdown && <ModeSwitcher path={path} />}</div>
       <div className="main-toolbar__right">
+        <Tooltip content={t("toolbar.saveAllTooltip")}>
+          <span>
+            <Button view="flat" disabled={!hasDirty} onClick={() => void saveAll()}>
+              {t("toolbar.saveAll")}
+            </Button>
+          </span>
+        </Tooltip>
         <Tooltip content={t("toolbar.saveTooltip")}>
           <span>
             <Button view="outlined" disabled={!savable || !dirty} onClick={saveActive}>

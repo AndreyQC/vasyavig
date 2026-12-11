@@ -1,9 +1,12 @@
 import {useEffect, useRef, useState} from "react";
 import {Button, Icon, Text, Tooltip} from "@gravity-ui/uikit";
-import {ArrowRotateRight, Eye, EyeSlash, FilePlus, FolderPlus, Folders, ListUl, TrashBin} from "@gravity-ui/icons";
+import {ArrowRotateRight, Books, Eye, EyeSlash, FilePlus, FolderPlus, Folders, GraphNode, ListCheck, ListUl, Sparkles, TrashBin} from "@gravity-ui/icons";
 import {useTranslation} from "react-i18next";
 import {useFileStore} from "../../store/fileStore";
+import {useUiStore} from "../../store/uiStore";
+import {useAssistantStore} from "../../store/assistantStore";
 import {useFileActions} from "../../hooks/useFileActions";
+import {getFileName} from "../../lib/utils";
 
 /**
  * Шапка сайдбара — уровень workspace (design D8), закреплена над скроллом
@@ -19,9 +22,17 @@ export function SidebarHeader() {
   const showHidden = useFileStore((s) => s.showHidden);
   const hasRoots = useFileStore((s) => s.roots.length > 0);
   const firstRootPath = useFileStore((s) => (s.roots.length > 0 ? s.roots[0].path : null));
+  const hasHarness = useFileStore((s) => s.roots.some((r) => r.harness));
+  const sidebarMode = useUiStore((s) => s.sidebarMode);
+  const setSidebarMode = useUiStore((s) => s.setSidebarMode);
+  const mainPane = useUiStore((s) => s.mainPane);
+  const openGraphTab = useUiStore((s) => s.openGraphTab);
   const activeDirPath = useFileStore((s) => s.activeDirPath);
   const activeFilePath = useFileStore((s) => s.activeFilePath);
-  const {requestCreate, requestDelete, requestOpenWorkspace, requestNewWorkspace} = useFileActions();
+  const recentWorkspaces = useUiStore((s) => s.recentWorkspaces);
+  const assistantOpen = useAssistantStore((s) => s.panelOpen);
+  const toggleAssistant = useAssistantStore((s) => s.togglePanel);
+  const {requestCreate, requestDelete, requestOpenWorkspace, requestNewWorkspace, requestRecentWorkspace} = useFileActions();
 
   const [wsMenu, setWsMenu] = useState<{x: number; y: number} | null>(null);
   const wsMenuBtnRef = useRef<HTMLButtonElement>(null);
@@ -80,6 +91,48 @@ export function SidebarHeader() {
         </Tooltip>
       </div>
       <div className="sidebar-header__actions">
+        <Tooltip content={t("assistant.toggle")}>
+          <Button
+            view={assistantOpen ? "normal" : "flat"}
+            size="m"
+            onClick={toggleAssistant}
+          >
+            <Icon data={Sparkles} />
+          </Button>
+        </Tooltip>
+        {hasHarness && (
+          <Tooltip content={t(sidebarMode === "tasks" ? "sidebar.showTree" : "sidebar.showTasks")}>
+            <Button
+              view={sidebarMode === "tasks" ? "normal" : "flat"}
+              size="m"
+              onClick={() => setSidebarMode(sidebarMode === "tasks" ? "tree" : "tasks")}
+            >
+              <Icon data={ListCheck} />
+            </Button>
+          </Tooltip>
+        )}
+        {hasRoots && (
+          <Tooltip content={t(sidebarMode === "registry" ? "sidebar.showTree" : "sidebar.showRegistry")}>
+            <Button
+              view={sidebarMode === "registry" ? "normal" : "flat"}
+              size="m"
+              onClick={() => setSidebarMode(sidebarMode === "registry" ? "tree" : "registry")}
+            >
+              <Icon data={Books} />
+            </Button>
+          </Tooltip>
+        )}
+        {hasHarness && (
+          <Tooltip content={t("sidebar.showGraph")}>
+            <Button
+              view={mainPane === "graph" ? "normal" : "flat"}
+              size="m"
+              onClick={openGraphTab}
+            >
+              <Icon data={GraphNode} />
+            </Button>
+          </Tooltip>
+        )}
         <Tooltip content={t("sidebar.createFile")}>
           <Button view="flat" size="m" disabled={!hasRoots} onClick={handleCreate}>
             <Icon data={FilePlus} />
@@ -117,6 +170,24 @@ export function SidebarHeader() {
           style={{left: wsMenu.x, top: wsMenu.y}}
           onMouseDown={(e) => e.stopPropagation()}
         >
+          {recentWorkspaces.length > 0 && (
+            <div className="file-tree-context-menu__caption">{t("sidebar.recentWorkspaces")}</div>
+          )}
+          {recentWorkspaces.map((wsPath) => (
+            <button
+              key={wsPath}
+              type="button"
+              className="file-tree-context-menu__item"
+              title={wsPath}
+              onClick={() => {
+                setWsMenu(null);
+                requestRecentWorkspace(wsPath);
+              }}
+            >
+              {getFileName(wsPath)}
+            </button>
+          ))}
+          {recentWorkspaces.length > 0 && <div className="file-tree-context-menu__separator" />}
           <button
             type="button"
             className="file-tree-context-menu__item"
