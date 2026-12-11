@@ -5,11 +5,18 @@ import {
   checkpointDateFromPath,
   COLLAPSE_THRESHOLD,
   daysBetweenIso,
+  formatMonthParts,
+  groupByMonth,
+  isDateInMonth,
+  isMonthExpanded,
   isValidIsoDate,
+  localTodayIso,
   monthKey,
   planDateFromPath,
   taskDateFromPath,
+  toggleChronoMonthState,
   type ChronoDay,
+  type ChronoSegment,
 } from "./chronoTree";
 
 const PLAN = "harness_docs/harness_plans/2026-12-10.md";
@@ -171,5 +178,115 @@ describe("buildChronoSegments: плейсхолдер больших пропу�
   it("соседние дни не дают плейсхолдера", () => {
     const segments = buildChronoSegments([day("2026-12-10"), day("2026-12-09")]);
     expect(segments.map((s) => s.kind)).toEqual(["day", "day"]);
+  });
+});
+
+describe("группы месяцев (VSV-REQ-00008)", () => {
+  const day = (date: string): ChronoSegment => ({kind: "day", day: {date, types: []}});
+  const gap = (afterDate: string, beforeDate: string, days: number): ChronoSegment => ({
+    kind: "gap",
+    gap: {afterDate, beforeDate, days},
+  });
+
+  it("сегменты группируются по месяцам в исходном порядке — новые сверху", () => {
+    const groups = groupByMonth([
+      day("2026-12-10"),
+      day("2026-12-01"),
+      day("2026-11-20"),
+      day("2026-10-15"),
+    ]);
+    expect(groups.map((g) => g.month)).toEqual(["2026-12", "2026-11", "2026-10"]);
+    expect(groups[0].segments).toHaveLength(2);
+    expect(groups[1].segments).toHaveLength(1);
+    // текущий (самый новый) месяц — первый в списке
+    expect(groups[0].month).toBe("2026-12");
+  });
+
+  it("пропуск относится к месяцу более старой даты (beforeDate)", () => {
+    // 20 ноября → 3 декабря: пропуск визуально стоит уже в ноябрьской части
+    const groups = groupByMonth([day("2026-12-03"), gap("2026-12-03", "2026-11-20", 12)]);
+    expect(groups.map((g) => g.month)).toEqual(["2026-12", "2026-11"]);
+    expect(groups[1].segments).toEqual([gap("2026-12-03", "2026-11-20", 12)]);
+    expect(groups[1].segments[0].kind).toBe("gap");
+  });
+
+  it("пустой список сегментов даёт пустой список месяцев", () => {
+    expect(groupByMonth([])).toEqual([]);
+  });
+});
+
+describe("раскрытие месяцев (VSV-REQ-00008)", () => {
+  it("по умолчанию раскрыт только самый новый месяц", () => {
+    expect(isMonthExpanded("2026-12", "2026-12", {})).toBe(true);
+    expect(isMonthExpanded("2026-11", "2026-12", {})).toBe(false);
+    expect(isMonthExpanded("2026-11", null, {})).toBe(false);
+  });
+
+  it("явное переключение пользователя приоритетнее значения по умолчанию", () => {
+    expect(isMonthExpanded("2026-11", "2026-12", {"2026-11": true})).toBe(true);
+    expect(isMonthExpanded("2026-12", "2026-12", {"2026-12": false})).toBe(false);
+  });
+
+  it("свёртка месяца закрывает раскрытую дату внутри него", () => {
+    const next = toggleChronoMonthState(
+      {overrides: {}, expandedDate: "2026-12-10"},
+      "2026-12",
+      "2026-12",
+    );
+    expect(next.overrides).toEqual({"2026-12": false});
+    expect(next.expandedDate).toBeNull();
+  });
+
+  it("свёртка месяца не трогает раскрытую дату другого месяца", () => {
+    const next = toggleChronoMonthState(
+      {overrides: {}, expandedDate: "2026-11-20"},
+      "2026-12",
+      "2026-12",
+    );
+    expect(next.expandedDate).toBe("2026-11-20");
+  });
+
+  it("повторный клик снова раскрывает месяц, раскрытая дата не восстанавливается", () => {
+    const collapsed = toggleChronoMonthState(
+      {overrides: {}, expandedDate: "2026-12-10"},
+      "2026-12",
+      "2026-12",
+    );
+    const reopened = toggleChronoMonthState(collapsed, "2026-12", "2026-12");
+    expect(reopened.overrides).toEqual({"2026-12": true});
+    expect(reopened.expandedDate).toBeNull();
+  });
+
+  it("дата принадлежит месяцу по префиксу YYYY-MM", () => {
+    expect(isDateInMonth("2026-12-10", "2026-12")).toBe(true);
+    expect(isDateInMonth("2026-11-30", "2026-12")).toBe(false);
+    // «2026-1» не должен совпасть с октябрём (2026-10) — сравнение по ключу целиком
+    expect(isDateInMonth("2026-10-01", "2026-1")).toBe(false);
+  });
+});
+
+describe("«сегодня» и ярлык месяца (VSV-REQ-00002 v3 / 00009)", () => {
+  it("сегодня берётся по локальным часам, а не по UTC", () => {
+    // локальная полночь: UTC-дата может быть предыдущей, локальная — нет
+    expect(localTodayIso(new Date(2026, 0, 1, 0, 5))).toBe("2026-01-01");
+    // конец локальных суток
+    expect(localTodayIso(new Date(2026, 11, 11, 23, 59))).toBe("2026-12-11");
+    // месяц и день дополняются нулями
+    expect(localTodayIso(new Date(2026, 2, 5, 12, 0))).toBe("2026-03-05");
+  });
+
+  it("название месяца — с заглавной буквы, год — по локали", () => {
+    const ru = formatMonthParts("2026-12", "ru");
+    expect(ru.month).toBe("Декабрь");
+    expect(ru.year).toContain("2026");
+
+    const en = formatMonthParts("2026-12", "en");
+    expect(en.month).toBe("December");
+    expect(en.year).toBe("2026");
+  });
+
+  it("невалидный ключ месяца возвращается как есть", () => {
+    expect(formatMonthParts("not-a-month", "ru")).toEqual({month: "not-a-month", year: ""});
+    expect(formatMonthParts("2026-13", "en")).toEqual({month: "2026-13", year: ""});
   });
 });

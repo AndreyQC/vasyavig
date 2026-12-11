@@ -8,10 +8,13 @@ import {useChronoData} from "../../hooks/useChronoData";
 import {normalizePath} from "../../lib/roots";
 import {normalizeJoin} from "../../lib/utils";
 import {
-  monthKey,
+  formatMonthParts,
+  groupByMonth,
+  isMonthExpanded,
+  localTodayIso,
+  toggleChronoMonthState,
   type ChronoDocType,
   type ChronoFile,
-  type ChronoSegment,
 } from "../../lib/chronoTree";
 import "./ChronoTree.css";
 
@@ -19,55 +22,11 @@ interface Props {
   repoRoot: string;
 }
 
-interface MonthGroup {
-  /** `YYYY-MM`. */
-  month: string;
-  /** Сегменты месяца в порядке «новые сверху»; пропуск относится к месяцу `beforeDate`. */
-  segments: ChronoSegment[];
-}
-
-function utcDate(date: string): Date | null {
-  const [year, month, day] = date.split("-").map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(Date.UTC(year, month - 1, day));
-}
-
-/** `YYYY-MM-DD` по локальным часам — для подсветки «сегодня». */
-function localTodayIso(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
-function formatMonthParts(month: string, locale: string): {month: string; year: string} {
-  const value = utcDate(`${month}-01`);
-  if (!value) return {month, year: ""};
-  const long = new Intl.DateTimeFormat(locale, {month: "long", timeZone: "UTC"}).format(value);
-  const year = new Intl.DateTimeFormat(locale, {year: "numeric", timeZone: "UTC"}).format(value);
-  return {month: long.charAt(0).toUpperCase() + long.slice(1), year};
-}
-
 function formatWeekday(date: string, locale: string): string {
-  const value = utcDate(date);
-  if (!value) return "";
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return "";
+  const value = new Date(Date.UTC(year, month - 1, day));
   return new Intl.DateTimeFormat(locale, {weekday: "short", timeZone: "UTC"}).format(value);
-}
-
-/** Сгруппировать плоские сегменты в месяцы; разрыв уходит в месяц более старой даты. */
-function groupByMonth(segments: readonly ChronoSegment[]): MonthGroup[] {
-  const groups: MonthGroup[] = [];
-  for (const segment of segments) {
-    const date = segment.kind === "day" ? segment.day.date : segment.gap.beforeDate;
-    const month = monthKey(date);
-    const last = groups[groups.length - 1];
-    if (last && last.month === month) {
-      last.segments.push(segment);
-    } else {
-      groups.push({month, segments: [segment]});
-    }
-  }
-  return groups;
 }
 
 /**
@@ -104,8 +63,6 @@ export function ChronoTree({repoRoot}: Props) {
     return first?.kind === "day" ? first.day.date : null;
   }, [segments]);
 
-  const isMonthExpanded = (month: string) => monthOverrides[month] ?? month === newestMonth;
-
   // аккордеон дат: при смене даты тип-«гармошка» закрывается
   useEffect(() => {
     setOpenType(null);
@@ -134,10 +91,14 @@ export function ChronoTree({repoRoot}: Props) {
   };
 
   const toggleMonth = (month: string) => {
-    const next = !isMonthExpanded(month);
-    setMonthOverrides((prev) => ({...prev, [month]: next}));
+    const next = toggleChronoMonthState(
+      {overrides: monthOverrides, expandedDate},
+      month,
+      newestMonth,
+    );
+    setMonthOverrides(next.overrides);
     // сворачиваем месяц — прячем раскрытую дату, чтобы она не осталась «в воздухе»
-    if (!next && expandedDate?.startsWith(month)) setChronoExpandedDate(null);
+    if (next.expandedDate !== expandedDate) setChronoExpandedDate(next.expandedDate);
   };
 
   if (loading && segments.length === 0) {
@@ -170,7 +131,7 @@ export function ChronoTree({repoRoot}: Props) {
   return (
     <div className="chrono-tree">
       {monthGroups.map((group) => {
-        const isMonthOpen = isMonthExpanded(group.month);
+        const isMonthOpen = isMonthExpanded(group.month, newestMonth, monthOverrides);
         const {month, year} = formatMonthParts(group.month, locale);
         return (
           <section

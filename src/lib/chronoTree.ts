@@ -241,3 +241,101 @@ export function buildChronoSegments(days: readonly ChronoDay[]): ChronoSegment[]
 export function monthKey(date: string): string {
   return date.slice(0, 7);
 }
+
+/** Месяц хронографа: сегменты в порядке «новые сверху» (VSV-REQ-00008). */
+export interface ChronoMonth {
+  /** `YYYY-MM`. */
+  month: string;
+  /** Сегменты месяца; пропуск относится к месяцу `beforeDate`. */
+  segments: ChronoSegment[];
+}
+
+/**
+ * Сгруппировать плоские сегменты в месяцы. Группы идут в исходном порядке
+ * (новые сверху); сегмент-пропуск попадает в месяц более старой даты
+ * (`beforeDate`), то есть в тот месяц, где он визуально и находится.
+ */
+export function groupByMonth(segments: readonly ChronoSegment[]): ChronoMonth[] {
+  const groups: ChronoMonth[] = [];
+  for (const segment of segments) {
+    const date = segment.kind === "day" ? segment.day.date : segment.gap.beforeDate;
+    const month = monthKey(date);
+    const last = groups[groups.length - 1];
+    if (last && last.month === month) {
+      last.segments.push(segment);
+    } else {
+      groups.push({month, segments: [segment]});
+    }
+  }
+  return groups;
+}
+
+/**
+ * `YYYY-MM-DD` по локальным часам машины (VSV-REQ-00009): «сегодня» не
+ * зависит от UTC-смещения и совпадает с календарём пользователя.
+ * `now` — для тестов; по умолчанию текущий момент.
+ */
+export function localTodayIso(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Название месяца (с заглавной буквы) и год по локали приложения для
+ * липкого ярлыка (VSV-REQ-00002 v3). Невалидный ключ возвращается как есть.
+ */
+export function formatMonthParts(
+  month: string,
+  locale: string,
+): {month: string; year: string} {
+  const ms = isoToUtcMs(`${month}-01`);
+  if (ms == null) return {month, year: ""};
+  const value = new Date(ms);
+  const long = new Intl.DateTimeFormat(locale, {month: "long", timeZone: "UTC"}).format(value);
+  const year = new Intl.DateTimeFormat(locale, {year: "numeric", timeZone: "UTC"}).format(value);
+  return {month: long.charAt(0).toUpperCase() + long.slice(1), year};
+}
+
+/** Дата `YYYY-MM-DD` принадлежит месяцу `YYYY-MM`. */
+export function isDateInMonth(date: string, month: string): boolean {
+  return date.slice(0, 7) === month;
+}
+
+/**
+ * Раскрыт ли месяц: явное переключение пользователя приоритетнее; по
+ * умолчанию раскрыт только самый новый месяц в данных (VSV-REQ-00008).
+ */
+export function isMonthExpanded(
+  month: string,
+  newestMonth: string | null,
+  overrides: Readonly<Record<string, boolean>>,
+): boolean {
+  return overrides[month] ?? month === newestMonth;
+}
+
+/** Сеансовое состояние месяцев: переопределения пользователя + раскрытая дата. */
+export interface ChronoMonthState {
+  overrides: Record<string, boolean>;
+  expandedDate: string | null;
+}
+
+/**
+ * Клик по карточке месяца: переключает раскрытие; свёртка месяца закрывает
+ * раскрытую дату внутри него, чтобы состояние не оставалось «в воздухе»
+ * (VSV-REQ-00008). Раскрытая дата другого месяца не затрагивается.
+ */
+export function toggleChronoMonthState(
+  state: ChronoMonthState,
+  month: string,
+  newestMonth: string | null,
+): ChronoMonthState {
+  const expanded = isMonthExpanded(month, newestMonth, state.overrides);
+  const overrides = {...state.overrides, [month]: !expanded};
+  // месяц был раскрыт и теперь сворачивается — закрываем дату внутри него
+  const expandedDate =
+    expanded && state.expandedDate != null && isDateInMonth(state.expandedDate, month)
+      ? null
+      : state.expandedDate;
+  return {overrides, expandedDate};
+}
