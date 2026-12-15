@@ -129,6 +129,24 @@ export function EditorTabs() {
               <Text variant="body-1" ellipsis>
                 {tab.name}
               </Text>
+              {tab.diskStatus === "changed" && (
+                <span
+                  className="editor-tabs__disk-status editor-tabs__disk-status--changed"
+                  title={t("diskSync.changedShort")}
+                  aria-label={t("diskSync.changedShort")}
+                >
+                  ⟳
+                </span>
+              )}
+              {tab.diskStatus === "missing" && (
+                <span
+                  className="editor-tabs__disk-status editor-tabs__disk-status--missing"
+                  title={t("diskSync.missingShort")}
+                  aria-label={t("diskSync.missingShort")}
+                >
+                  ⚠
+                </span>
+              )}
               {tab.dirty && <span className="editor-tabs__dirty">●</span>}
             </button>
             <Button

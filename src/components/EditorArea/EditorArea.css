@@ -62,6 +62,55 @@
   color: var(--g-color-text-warning-heavy);
 }
 
+/* Маркер внешнего состояния вкладки (VSV-REQ-00012): изменён на диске / отсутствует */
+.editor-tabs__disk-status {
+  flex-shrink: 0;
+  font-size: var(--g-text-body-3-font-size);
+  line-height: 1;
+}
+
+.editor-tabs__disk-status--changed {
+  color: var(--g-color-text-warning-heavy);
+}
+
+.editor-tabs__disk-status--missing {
+  color: var(--g-color-text-danger);
+}
+
+.disk-sync-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  margin-top: var(--g-spacing-2);
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border-radius: var(--g-border-radius-m);
+  border: 1px solid var(--g-color-line-generic);
+}
+
+.disk-sync-banner--changed {
+  background: var(--g-color-base-warning-light, rgba(243, 174, 4, 0.12));
+  border-color: var(--g-color-line-warning, rgba(243, 174, 4, 0.6));
+}
+
+.disk-sync-banner--missing {
+  background: var(--g-color-base-danger-light, rgba(255, 86, 86, 0.1));
+  border-color: var(--g-color-line-danger, rgba(255, 86, 86, 0.5));
+}
+
+.disk-sync-banner__text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--g-text-body-2-font-size);
+}
+
+.disk-sync-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-shrink: 0;
+}
+
 /* preview-вкладка (спека preview-tabs): курсив — как в VS Code, вкладка
    исчезнет при переходе к другому файлу; тинт корня не трогаем (его смысл
    занят принадлежностью файла корню) */
