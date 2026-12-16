@@ -1,5 +1,4 @@
-import {readFile, readFileTextAuto} from "./useTauriFS";
-import {getExtension} from "../lib/utils";
+import {readFileTextAuto} from "./useTauriFS";
 import {isSyncedKind, pathAffectsTab} from "../lib/tabDiskSync";
 import {useEditorStore} from "../store/editorStore";
 
@@ -12,7 +11,9 @@ const readVersions = new Map<string, number>();
 /** Читает содержимое вкладки с диска; ошибка чтения = null (файл отсутствует). */
 export async function readTabDiskContent(path: string): Promise<string | null> {
   try {
-    return getExtension(path) === "csv" ? await readFileTextAuto(path) : await readFile(path);
+    // VSV-REQ-00013: все text/markdown-вкладки читаются с автоопределением
+    // кодировки (BOM UTF-8/UTF-16, strict UTF-8, Windows-1251; NUL → бинарный).
+    return await readFileTextAuto(path);
   } catch {
     return null;
   }

@@ -1,4 +1,4 @@
-import type {LlmModelConfig, LlmRequestConfig} from "./config";
+import type {LlmRequestConfig, RuntimeLlmModel} from "./config";
 
 /**
  * OpenAI-совместимый провайдер (Phase 8.1).
@@ -55,7 +55,7 @@ export class ChatTransportError extends Error {
 }
 
 export interface ChatOptions {
-  model: LlmModelConfig;
+  model: RuntimeLlmModel;
   requestConfig: LlmRequestConfig;
   messages: ChatMessage[];
   maxTokens?: number;
@@ -545,7 +545,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
  * Успех = HTTP 2xx и корректный ответ; текст ответа не важен.
  */
 export async function checkModel(
-  model: LlmModelConfig,
+  model: RuntimeLlmModel,
   requestConfig: LlmRequestConfig,
   transport?: ChatTransport,
 ): Promise<ChatResult> {

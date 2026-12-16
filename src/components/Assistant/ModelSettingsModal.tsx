@@ -21,10 +21,11 @@ import {
 } from "@gravity-ui/icons";
 import {useTranslation} from "react-i18next";
 import {
+  llmRuntimeRequest,
   parseCryptoToken,
   validateModelConfig,
   type DataScope,
-  type LlmModelConfig,
+  type RuntimeLlmModel,
 } from "../../lib/agent/config";
 import {encryptText, generateFernetKey} from "../../lib/agent/crypto";
 import {checkModel} from "../../lib/agent/provider";
@@ -57,7 +58,7 @@ interface Draft {
 
 type Busy = null | "save" | "delete" | "check" | "encrypt" | "generate";
 
-function draftFromModel(id: string, model: LlmModelConfig): Draft {
+function draftFromModel(id: string, model: RuntimeLlmModel): Draft {
   const token = parseCryptoToken(model.apiKey);
   return {
     isNew: false,
@@ -109,7 +110,7 @@ function parseNumber(value: string): number {
   return normalized === "" ? Number.NaN : Number(normalized);
 }
 
-function draftToModel(draft: Draft): LlmModelConfig {
+function draftToModel(draft: Draft): RuntimeLlmModel {
   return {
     label: draft.label.trim() || draft.id.trim(),
     baseUrl: draft.baseUrl.trim(),
@@ -140,7 +141,8 @@ export function ModelSettingsModal() {
   const close = useAssistantStore((s) => s.closeSettings);
 
   const models = useConfigStore((s) => s.models);
-  const requestConfig = useConfigStore((s) => s.config.llm.request);
+  const configForRequest = useConfigStore((s) => s.config);
+  const requestConfig = llmRuntimeRequest(configForRequest);
   const configPath = useConfigStore((s) => s.configPath);
   const status = useConfigStore((s) => s.status);
   const writable = useConfigStore((s) => s.writable);
@@ -229,7 +231,7 @@ export function ModelSettingsModal() {
 
   async function buildCandidate(
     value: Draft,
-  ): Promise<{ok: true; model: LlmModelConfig; token: string} | {ok: false; error: string}> {
+  ): Promise<{ok: true; model: RuntimeLlmModel; token: string} | {ok: false; error: string}> {
     const key = await resolveKey(value);
     if (!key.ok) return key;
     const model = {...draftToModel(value), apiKey: key.token};

@@ -30,6 +30,23 @@ pub async fn read_file_text_auto(path: String) -> Result<String, String> {
     crate::services::file_service::read_file_text_auto(Path::new(&path))
 }
 
+/// Slug глобального конфига `config_<slug>.vasyavig.yaml` из env
+/// `VASYAVIG_CONFIG_SLUG` (дефолт `default`, VSV-REQ-00013). Недопустимые
+/// символы пути отбрасываются в пользу дефолта.
+#[tauri::command]
+pub fn config_slug() -> String {
+    if let Ok(raw) = std::env::var("VASYAVIG_CONFIG_SLUG") {
+        let slug = raw.trim();
+        if !slug.is_empty()
+            && !slug.contains("..")
+            && !slug.chars().any(|c| c == '/' || c == '\\' || c == ':' || c == '\0')
+        {
+            return slug.to_string();
+        }
+    }
+    "default".to_string()
+}
+
 /// Атомарно записывает UTF-8 текст в файл.
 #[tauri::command]
 pub async fn write_file(path: String, content: String) -> Result<(), String> {

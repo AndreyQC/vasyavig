@@ -71,6 +71,7 @@ pub fn run() {
             commands::fs::read_file,
             commands::fs::read_file_latin1,
             commands::fs::read_file_text_auto,
+            commands::fs::config_slug,
             commands::fs::write_file,
             commands::fs::get_file_metadata,
             commands::fs::create_file,

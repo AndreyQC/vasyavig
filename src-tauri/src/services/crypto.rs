@@ -22,9 +22,17 @@ const VERSION: u8 = 0x80;
 type HmacSha256 = Hmac<Sha256>;
 
 /// Проверяет, что строка имеет вид `crypto__<ENV>__<ciphertext>`.
+/// Ciphertext может сам содержать `__` (url-safe base64 Fernet-токена),
+/// поэтому разделитель ищем только после префикса `crypto__`.
 pub fn is_crypto_token(s: &str) -> bool {
-    let parts: Vec<&str> = s.trim().split("__").collect();
-    parts.len() == 3 && parts[0] == CIPHER_PREFIX && !parts[1].is_empty() && !parts[2].is_empty()
+    let trimmed = s.trim();
+    let Some(rest) = trimmed.strip_prefix("crypto__") else {
+        return false;
+    };
+    match rest.find("__") {
+        Some(sep) => sep > 0 && sep + 2 < rest.len(),
+        None => false,
+    }
 }
 
 /// Расшифровывает `crypto__<ENV>__<ciphertext>`; ключ Fernet — из `ENV`.
@@ -34,9 +42,12 @@ pub fn decrypt_crypto_token(encrypted_data: &str) -> Result<String, String> {
         return Err("Строка не в ожидаемом crypto-формате".to_string());
     }
 
-    let parts: Vec<&str> = trimmed.split("__").collect();
-    let key_env_variable = parts[1];
-    let token = parts[2];
+    let rest = &trimmed["crypto__".len()..];
+    let sep = rest
+        .find("__")
+        .ok_or_else(|| "Строка не в ожидаемом crypto-формате".to_string())?;
+    let key_env_variable = &rest[..sep];
+    let token = &rest[sep + 2..];
 
     let raw_key = std::env::var(key_env_variable)
         .map_err(|_| format!("Для расшифровки нужна переменная окружения {key_env_variable}"))?;
@@ -177,6 +188,13 @@ mod tests {
         assert!(!is_crypto_token("plain-text"));
         assert!(!is_crypto_token("crypto__missing_part"));
         assert!(!is_crypto_token("crypto____empty"));
+    }
+
+    #[test]
+    fn crypto_token_with_double_underscore_in_ciphertext_is_valid() {
+        assert!(is_crypto_token("crypto__TEST_KEY__abc__def"));
+        assert!(is_crypto_token("crypto__TEST_KEY__gAAAA__tail"));
+        assert!(!is_crypto_token("crypto__TEST_KEY__"));
     }
 
     #[test]

@@ -219,7 +219,7 @@
     "label": "Interface language"
   },
   "errors": {
-    "unsupportedType": "Unsupported file type: {{name}}",
+    "unsupportedType": "This file cannot be opened: {{name}} — unsupported format. If needed, add its extension or name to app.files.text in the configuration.",
     "toastTitle": "Error",
     "workspaceLoad": "Failed to load workspace: {{reason}}",
     "workspaceBadFormat": "unsupported file version or structure",

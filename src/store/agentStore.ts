@@ -11,7 +11,7 @@ import {contentHash, countOccurrences} from "../lib/agent/hash";
 import {resetSessionIds, sessionIds} from "../lib/agent/ids";
 import {resolveRoot} from "../lib/roots";
 import {getParentDir} from "../lib/utils";
-import {isConfigFileName} from "../lib/agent/config";
+import {isConfigFileName, llmRuntimeRequest} from "../lib/agent/config";
 import {
   buildEmailHtml,
 } from "../lib/agent/email/template";
@@ -302,7 +302,7 @@ export const useAgentStore = create<AgentState>((set, get) => {
     const config = useConfigStore.getState();
     const model = config.models[config.selectedModel];
     const modelId = config.selectedModel;
-    const requestConfig = config.config.llm.request;
+    const requestConfig = llmRuntimeRequest(config.config);
     const runId = get().runId ?? undefined;
     const findingsMap = new Map(pending.check.findings.map((finding) => [finding.id, finding]));
 
@@ -908,7 +908,7 @@ export const useAgentStore = create<AgentState>((set, get) => {
         const ask = (msgs: readonly ChatMessage[]) =>
           runChat({
             model,
-            requestConfig: config.config.llm.request,
+            requestConfig: llmRuntimeRequest(config.config),
             messages: [...msgs],
             jsonMode: true,
             stream: false,

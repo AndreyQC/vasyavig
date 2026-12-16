@@ -1,7 +1,7 @@
 import {createServer, type IncomingMessage, type Server, type ServerResponse} from "node:http";
 import type {AddressInfo} from "node:net";
 import {afterEach, describe, expect, it} from "vitest";
-import type {LlmModelConfig, LlmRequestConfig} from "./config";
+import type {LlmRequestConfig, RuntimeLlmModel} from "./config";
 import {
   ChatTransportError,
   awaitChannelEnd,
@@ -19,7 +19,7 @@ const REQUEST_CONFIG: LlmRequestConfig = {
 
 const MESSAGES = [{role: "user" as const, content: "hi"}];
 
-function model(baseUrl: string, overrides: Partial<LlmModelConfig> = {}): LlmModelConfig {
+function model(baseUrl: string, overrides: Partial<RuntimeLlmModel> = {}): RuntimeLlmModel {
   return {
     label: "Test",
     baseUrl,

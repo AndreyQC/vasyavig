@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, afterEach} from "vitest";
 import {
   getExtension,
   getFileKind,
@@ -11,6 +11,12 @@ import {
   remapPath,
   replaceExtension,
 } from "./utils";
+import {
+  getEffectiveTextExtensions,
+  getEffectiveTextNames,
+  resetTextFormatOverrides,
+  setTextFormatOverrides,
+} from "./textFormats";
 
 describe("getExtension", () => {
   it("извлекает расширение в нижнем регистре", () => {
@@ -69,7 +75,47 @@ describe("getFileKind", () => {
   it("прочие -> unsupported", () => {
     expect(getFileKind("a.exe")).toBe("unsupported");
     expect(getFileKind("scan.tiff")).toBe("unsupported");
-    expect(getFileKind("README")).toBe("unsupported");
+    expect(getFileKind("a.env")).toBe("unsupported");
+  });
+
+  it("новые встроенные текстовые расширения и имена (VSV-REQ-00013)", () => {
+    for (const p of ["Makefile.mk", "config.toml", "app.ini", "run.cfg", "deploy.sh", "x.ps1", "y.bat", "z.cmd"]) {
+      expect(getFileKind(p)).toBe("text");
+    }
+    for (const p of ["Makefile", "Dockerfile", "LICENSE", "README", "CHANGELOG", ".gitignore", ".gitattributes", ".editorconfig"]) {
+      expect(getFileKind(p)).toBe("text");
+      expect(getFileKind(`C:/repo/${p}`)).toBe("text");
+    }
+  });
+
+  it(".env не открывается без явного добавления в конфиг", () => {
+    expect(getFileKind(".env")).toBe("unsupported");
+    expect(getFileKind("C:/repo/.env")).toBe("unsupported");
+    expect(getFileKind(".env.local")).toBe("unsupported");
+    expect(getFileKind("prod.env")).toBe("unsupported");
+  });
+});
+
+describe("textFormats (конфигурируемые дополнения)", () => {
+  afterEach(() => resetTextFormatOverrides());
+
+  it("встроенный дефолт содержит mk/.gitignore и не содержит env/.env", () => {
+    expect(getEffectiveTextExtensions()).toContain("mk");
+    expect(getEffectiveTextExtensions()).not.toContain("env");
+    expect(getEffectiveTextNames()).toContain(".gitignore");
+    expect(getEffectiveTextNames()).not.toContain(".env");
+  });
+
+  it("конфиг дополняет встроенный дефолт, не заменяя его", () => {
+    setTextFormatOverrides({extensions: [".XYZ", "mk", " "], names: [".ENV", "MyFile"]});
+    expect(getEffectiveTextExtensions()).toContain("mk");
+    expect(getEffectiveTextExtensions()).toContain("xyz");
+    expect(getEffectiveTextNames()).toContain(".gitignore");
+    expect(getEffectiveTextNames()).toContain("myfile");
+    expect(getFileKind("a.xyz")).toBe("text");
+    expect(getFileKind(".env")).toBe("text");
+    expect(getFileKind("myfile")).toBe("text");
+    expect(getFileKind(".env.local")).toBe("unsupported");
   });
 });
 

@@ -34,8 +34,12 @@ export const EML_EXTENSIONS = ["eml"] as const;
 /** Расширения HTML-документов (письма-черновики), открываемых в вкладке-просмотрщике. */
 export const HTML_EXTENSIONS = ["html", "htm"] as const;
 
-/** Расширения, открываемые в текстовом viewer (read-only, Monaco на этапе 5). */
-export const TEXT_EXTENSIONS = [
+/**
+ * Встроенный дефолт текстовых форматов (VSV-REQ-00013).
+ * Список дополняется из `app.files.text` конфига (объединение, не замена);
+ * продублирован в `config.example.vasyavig.yaml` с пометкой «встроенный дефолт».
+ */
+export const DEFAULT_TEXT_EXTENSIONS = [
   "txt",
   "csv",
   "json",
@@ -55,4 +59,31 @@ export const TEXT_EXTENSIONS = [
   "cpp",
   "c",
   "h",
+  "mk",
+  "toml",
+  "ini",
+  "cfg",
+  "conf",
+  "sh",
+  "ps1",
+  "bat",
+  "cmd",
 ] as const;
+
+/**
+ * Встроенный дефолт точных имён файлов без расширения и безопасных dotfiles.
+ * `.env`/`.env.local` сознательно не входят — только явным добавлением в конфиг.
+ */
+export const DEFAULT_TEXT_NAMES = [
+  ".gitignore",
+  ".gitattributes",
+  ".editorconfig",
+  "Makefile",
+  "Dockerfile",
+  "LICENSE",
+  "README",
+  "CHANGELOG",
+] as const;
+
+/** @deprecated используйте эффективный список из `textFormats.ts`; оставлено для совместимости. */
+export const TEXT_EXTENSIONS = DEFAULT_TEXT_EXTENSIONS;
