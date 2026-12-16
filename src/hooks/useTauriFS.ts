@@ -1,8 +1,14 @@
 import {invoke} from "@tauri-apps/api/core";
 import {open, save} from "@tauri-apps/plugin-dialog";
 import type {FileNode} from "../types";
-import {EML_EXTENSIONS, HTML_EXTENSIONS, IMAGE_EXTENSIONS, OFFICE_EXTENSIONS, TEXT_EXTENSIONS} from "../lib/constants";
+import {EML_EXTENSIONS, HTML_EXTENSIONS, IMAGE_EXTENSIONS, OFFICE_EXTENSIONS} from "../lib/constants";
+import {getEffectiveTextExtensions} from "../lib/textFormats";
 import {getExtension} from "../lib/utils";
+
+/** Slug глобального конфига из env `VASYAVIG_CONFIG_SLUG` (дефолт `default`, читает Rust). */
+export function configSlug(): Promise<string> {
+  return invoke<string>("config_slug");
+}
 
 /** Нативный диалог выбора папки. Возвращает абсолютный путь или null (отмена). */
 export async function openFolderDialog(): Promise<string | null> {
@@ -18,7 +24,7 @@ export async function openFileDialog(): Promise<string | null> {
       {name: "Markdown", extensions: ["md", "markdown", "yfm", "mdx"]},
       {
         name: "Text",
-        extensions: [...TEXT_EXTENSIONS],
+        extensions: getEffectiveTextExtensions(),
       },
       {name: "Office", extensions: [...OFFICE_EXTENSIONS]},
       {name: "Images", extensions: [...IMAGE_EXTENSIONS]},
@@ -128,7 +134,7 @@ export async function saveFileDialog(defaultPath: string): Promise<string | null
     : [
         {
           name: "Text",
-          extensions: Array.from(new Set([ext || "txt", ...TEXT_EXTENSIONS])),
+          extensions: Array.from(new Set([ext || "txt", ...getEffectiveTextExtensions()])),
         },
         {name: "All files", extensions: ["*"]},
       ];

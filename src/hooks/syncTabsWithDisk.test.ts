@@ -11,7 +11,7 @@ vi.mock("../lib/entitiesIndex", () => ({
   updateEntitiesIndexForContent: vi.fn(async () => {}),
 }));
 
-const {readFile, readFileTextAuto, writeFile} = await import("./useTauriFS");
+const {readFileTextAuto, writeFile} = await import("./useTauriFS");
 const {useEditorStore} = await import("../store/editorStore");
 const {syncOpenTabsForPath} = await import("./syncTabsWithDisk");
 
@@ -39,7 +39,7 @@ describe("syncOpenTabsForPath", () => {
   it("обновляет открытую !dirty вкладку после внешнего изменения", async () => {
     const path = "C:/sync-test/a.md";
     useEditorStore.getState().openTab({path, kind: "markdown", content: "old"});
-    (readFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce("new");
+    (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("new");
     syncOpenTabsForPath(path);
     await flush();
     expect(useEditorStore.getState().tabs[0]).toMatchObject({
@@ -47,14 +47,14 @@ describe("syncOpenTabsForPath", () => {
       savedContent: "new",
       dirty: false,
     });
-    expect(readFile).toHaveBeenCalledWith(path);
+    expect(readFileTextAuto).toHaveBeenCalledWith(path);
   });
 
   it("dirty-вкладка получает конфликт, а не перезапись", async () => {
     const path = "C:/sync-test/b.md";
     useEditorStore.getState().openTab({path, kind: "markdown", content: "old"});
     useEditorStore.getState().updateContent(path, "mine");
-    (readFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce("external");
+    (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("external");
     syncOpenTabsForPath(path);
     await flush();
     expect(useEditorStore.getState().tabs[0]).toMatchObject({
@@ -68,7 +68,7 @@ describe("syncOpenTabsForPath", () => {
   it("ошибка чтения помечает вкладку как отсутствующую", async () => {
     const path = "C:/sync-test/c.md";
     useEditorStore.getState().openTab({path, kind: "markdown", content: "old"});
-    (readFile as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("not found"));
+    (readFileTextAuto as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("not found"));
     syncOpenTabsForPath(path);
     await flush();
     expect(useEditorStore.getState().tabs[0]).toMatchObject({
@@ -80,20 +80,26 @@ describe("syncOpenTabsForPath", () => {
   it("событие каталога синхронизирует вложенные открытые вкладки", async () => {
     const path = "C:/sync-test/docs/sub/d.md";
     useEditorStore.getState().openTab({path, kind: "text", content: "old"});
-    (readFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce("new");
+    (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("new");
     syncOpenTabsForPath("C:\\sync-test\\docs");
     await flush();
     expect(useEditorStore.getState().tabs[0]).toMatchObject({content: "new"});
   });
 
-  it("csv читается через readFileTextAuto", async () => {
-    const path = "C:/sync-test/e.csv";
-    useEditorStore.getState().openTab({path, kind: "text", content: "a;b"});
-    (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("a;c");
-    syncOpenTabsForPath(path);
-    await flush();
-    expect(readFileTextAuto).toHaveBeenCalledWith(path);
-    expect(useEditorStore.getState().tabs[0]).toMatchObject({content: "a;c"});
+  it("все text/markdown-вкладки (в т.ч. csv) читаются через readFileTextAuto", async () => {
+    for (const [path, kind, content] of [
+      ["C:/sync-test/e.csv", "text", "a;b"],
+      ["C:/sync-test/e.cfg", "text", "x=1"],
+    ] as const) {
+      useEditorStore.getState().openTab({path, kind, content});
+      (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("a;c");
+      syncOpenTabsForPath(path);
+      await flush();
+      expect(readFileTextAuto).toHaveBeenCalledWith(path);
+      expect(useEditorStore.getState().tabs.find((t) => t.path === path)).toMatchObject({
+        content: "a;c",
+      });
+    }
   });
 
   it("вкладки вне скоупа (image/email) не читаются", async () => {
@@ -101,7 +107,7 @@ describe("syncOpenTabsForPath", () => {
     useEditorStore.getState().openTab({path, kind: "image", content: ""});
     syncOpenTabsForPath(path);
     await flush();
-    expect(readFile).not.toHaveBeenCalled();
+    expect(readFileTextAuto).not.toHaveBeenCalled();
     expect(useEditorStore.getState().tabs[0].diskStatus).toBeUndefined();
   });
 
@@ -110,7 +116,7 @@ describe("syncOpenTabsForPath", () => {
     useEditorStore.getState().openTab({path, kind: "markdown", content: "old"});
     const first = deferred<string>();
     const second = deferred<string>();
-    (readFile as ReturnType<typeof vi.fn>)
+    (readFileTextAuto as ReturnType<typeof vi.fn>)
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
     syncOpenTabsForPath(path);
@@ -128,7 +134,7 @@ describe("syncOpenTabsForPath", () => {
     useEditorStore.getState().openTab({path, kind: "markdown", content: "old"});
     useEditorStore.getState().updateContent(path, "mine");
     await useEditorStore.getState().saveTab(path);
-    (readFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce("mine");
+    (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("mine");
     syncOpenTabsForPath(path);
     await flush();
     const tab = useEditorStore.getState().tabs[0];

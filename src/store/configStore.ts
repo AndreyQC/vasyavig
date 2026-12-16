@@ -1,28 +1,36 @@
 import {create} from "zustand";
 import {
-  configPathForWorkspace,
+  configPathsForWorkspace,
   createDefaultConfig,
+  llmRuntimeRequest,
   parseConfig,
+  resolveRuntimeModels,
+  runtimeModelToConfigModel,
   serializeConfig,
   validateConfig,
   validateModelConfig,
   type AssistantSettings,
   type EditorSettings,
   type FilesSettings,
-  type LlmModelConfig,
   type LlmRequestConfig,
+  type RuntimeLlmModel,
+  type TextFormatsSettings,
   type VasyavigConfig,
 } from "../lib/agent/config";
+import {setTextFormatOverrides} from "../lib/textFormats";
 
 /**
- * Стор `vasyavig.yaml` (Phase 8.1): загрузка, список моделей, выбранная
- * модель, app-настройки, атомарная запись.
+ * Стор глобального конфига `config_<slug>.vasyavig.yaml` (VSV-REQ-00013,
+ * ранее `vasyavig.yaml`): загрузка, модели, app-настройки, атомарная запись.
  *
- * - Источник правды — файл рядом с workspace; без файла — defaults в памяти,
- *   первый save создаёт файл.
+ * - Файл лежит рядом с workspace-файлом; slug — env `VASYAVIG_CONFIG_SLUG`
+ *   (дефолт `default`). Legacy `vasyavig.yaml/.yml` читается как fallback,
+ *   запись всегда идёт в новый файл `config_<slug>.vasyavig.yaml`.
+ * - Без файла — defaults в памяти, первый save создаёт файл.
  * - Невалидный/нечитаемый файл не перезаписывается: `writable=false`, UI
  *   показывает ошибку; последний валидный конфиг остаётся в памяти.
- * - Ошибка записи: изменение остаётся в памяти, пользователь видит ошибку.
+ * - `models` — runtime-адаптер DGT-схемы для текущего ассистента (до бэклога
+ *   20261216_550_bkg).
  */
 
 export type ConfigStatus = "idle" | "loading" | "ready" | "missing" | "error";
@@ -35,11 +43,13 @@ export interface SaveResult {
 export interface ConfigIo {
   readFile: (path: string) => Promise<string>;
   writeFile: (path: string, content: string) => Promise<void>;
+  /** Slug из env `VASYAVIG_CONFIG_SLUG`; нет — `default`. */
+  getSlug?: () => Promise<string> | string;
 }
 
 export interface AppSettingsPatch {
   editor?: Partial<EditorSettings>;
-  files?: Partial<FilesSettings>;
+  files?: Partial<Omit<FilesSettings, "text">> & {text?: Partial<TextFormatsSettings>};
   assistant?: Partial<Omit<AssistantSettings, "context" | "writes" | "masking" | "audit">> & {
     context?: Partial<AssistantSettings["context"]>;
     writes?: Partial<AssistantSettings["writes"]>;
@@ -50,12 +60,12 @@ export interface AppSettingsPatch {
 
 export interface ConfigState {
   config: VasyavigConfig;
-  /** Путь `vasyavig.yaml`; null — workspace не открыт. */
+  /** Путь к основному конфигу `config_<slug>.vasyavig.yaml`; null — workspace не открыт. */
   configPath: string | null;
   /** Последний валидный/записанный текст — база для сохранения неизвестных ключей. */
   rawText: string | null;
-  /** Стабильная копия config.llm.models для селекторов (без новых объектов). */
-  models: Record<string, LlmModelConfig>;
+  /** Стабильная копия моделей в runtime-форме для селекторов. */
+  models: Record<string, RuntimeLlmModel>;
   /** Текущая модель = config.llm.defaultModel. */
   selectedModel: string;
   status: ConfigStatus;
@@ -66,12 +76,12 @@ export interface ConfigState {
   loadForWorkspace: (workspaceFilePath: string | null) => Promise<void>;
   reload: () => Promise<void>;
   setSelectedModel: (id: string) => Promise<SaveResult>;
-  addModel: (id: string, model: LlmModelConfig) => Promise<SaveResult>;
-  updateModel: (id: string, model: LlmModelConfig) => Promise<SaveResult>;
+  addModel: (id: string, model: RuntimeLlmModel) => Promise<SaveResult>;
+  updateModel: (id: string, model: RuntimeLlmModel) => Promise<SaveResult>;
   removeModel: (id: string) => Promise<SaveResult>;
   updateRequest: (patch: Partial<LlmRequestConfig>) => Promise<SaveResult>;
   updateAppSettings: (patch: AppSettingsPatch) => Promise<SaveResult>;
-  getSelectedModel: () => LlmModelConfig | null;
+  getSelectedModel: () => RuntimeLlmModel | null;
   clearError: () => void;
 }
 
@@ -98,15 +108,23 @@ function defaultIo(): ConfigIo {
       const fs = await import("../hooks/useTauriFS");
       return fs.writeFile(path, content);
     },
+    getSlug: async () => {
+      const fs = await import("../hooks/useTauriFS");
+      return fs.configSlug();
+    },
   };
 }
 
 function initialState(config: VasyavigConfig = createDefaultConfig()) {
   return {
     config,
-    models: config.llm.models,
+    models: resolveRuntimeModels(config.llm),
     selectedModel: config.llm.defaultModel,
   };
+}
+
+function applyTextFormats(config: VasyavigConfig): void {
+  setTextFormatOverrides(config.app.files.text);
 }
 
 /**
@@ -115,13 +133,19 @@ function initialState(config: VasyavigConfig = createDefaultConfig()) {
  */
 export function createConfigStore(io: ConfigIo = defaultIo()) {
   let loadSeq = 0;
+  let lastLoad: {
+    primary: string;
+    primaryCandidates: string[];
+    legacyCandidates: string[];
+  } | null = null;
 
   return create<ConfigState>((set, get) => {
     function applyMemory(next: VasyavigConfig): void {
+      applyTextFormats(next);
       set({
-        config: next,
-        models: next.llm.models,
-        selectedModel: next.llm.defaultModel,
+        ...initialState(next),
+        configPath: get().configPath,
+        rawText: get().rawText,
       });
     }
 
@@ -138,7 +162,7 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
       if (!configPath) {
         // Workspace не открыт: выбор живёт только в памяти.
         applyMemory(next);
-        const error = "Workspace не открыт: vasyavig.yaml некуда сохранить";
+        const error = "Workspace не открыт: конфиг некуда сохранить";
         set({error});
         return {ok: false, error};
       }
@@ -167,8 +191,10 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
         return {ok: false, error};
       }
 
+      applyTextFormats(next);
       set({
         ...initialState(next),
+        configPath,
         rawText: text,
         status: "ready",
         writable: true,
@@ -177,33 +203,41 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
       return {ok: true};
     }
 
-    async function load(configPath: string): Promise<void> {
-      const seq = ++loadSeq;
-      const sameWorkspace = get().configPath === configPath;
-      set({status: "loading", configPath, error: null});
+    async function readCandidates(
+      candidates: string[],
+    ): Promise<{path: string; text: string} | null> {
+      for (const path of candidates) {
+        try {
+          return {path, text: await io.readFile(path)};
+        } catch (e) {
+          if (isFileNotFound(e)) continue;
+          throw e;
+        }
+      }
+      return null;
+    }
 
-      let text: string;
+    async function load(
+      primaryPath: string,
+      primaryCandidates: string[],
+      legacyCandidates: string[],
+    ): Promise<void> {
+      const seq = ++loadSeq;
+      const sameWorkspace = get().configPath === primaryPath;
+      set({status: "loading", configPath: primaryPath, error: null});
+
+      let found: {path: string; text: string} | null;
       try {
-        text = await io.readFile(configPath);
+        found = await readCandidates(primaryCandidates);
+        if (!found) found = await readCandidates(legacyCandidates);
       } catch (e) {
         if (seq !== loadSeq) return;
-        if (isFileNotFound(e)) {
-          const config = createDefaultConfig();
-          set({
-            ...initialState(config),
-            configPath,
-            rawText: null,
-            status: "missing",
-            writable: true,
-            error: null,
-          });
-          return;
-        }
         const config = sameWorkspace ? get().config : createDefaultConfig();
-        const error = `Не удалось прочитать ${configPath}: ${String(e)}`;
+        if (!sameWorkspace) applyTextFormats(config);
+        const error = `Не удалось прочитать ${primaryPath}: ${String(e)}`;
         set({
           ...initialState(config),
-          configPath,
+          configPath: primaryPath,
           rawText: sameWorkspace ? get().rawText : null,
           status: "error",
           writable: false,
@@ -213,11 +247,27 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
       }
 
       if (seq !== loadSeq) return;
-      try {
-        const config = parseConfig(text);
+      if (!found) {
+        const config = createDefaultConfig();
+        applyTextFormats(config);
         set({
           ...initialState(config),
-          configPath,
+          configPath: primaryPath,
+          rawText: null,
+          status: "missing",
+          writable: true,
+          error: null,
+        });
+        return;
+      }
+
+      const text = found.text;
+      try {
+        const config = parseConfig(text);
+        applyTextFormats(config);
+        set({
+          ...initialState(config),
+          configPath: primaryPath,
           rawText: text,
           status: "ready",
           writable: true,
@@ -225,13 +275,14 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
         });
       } catch (e) {
         const config = sameWorkspace ? get().config : createDefaultConfig();
+        if (!sameWorkspace) applyTextFormats(config);
         set({
           ...initialState(config),
-          configPath,
+          configPath: primaryPath,
           rawText: text,
           status: "error",
           writable: false,
-          error: `Ошибка конфига ${configPath}: ${String(e)}`,
+          error: `Ошибка конфига ${found.path}: ${String(e)}`,
         });
       }
     }
@@ -248,6 +299,7 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
         if (!workspaceFilePath) {
           loadSeq++;
           const config = createDefaultConfig();
+          applyTextFormats(config);
           set({
             ...initialState(config),
             configPath: null,
@@ -258,13 +310,27 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
           });
           return;
         }
-        await load(configPathForWorkspace(workspaceFilePath));
+        let slug = "default";
+        if (io.getSlug) {
+          try {
+            slug = await io.getSlug();
+          } catch {
+            slug = "default";
+          }
+        }
+        const paths = configPathsForWorkspace(workspaceFilePath, slug);
+        lastLoad = {
+          primary: paths.primary,
+          primaryCandidates: paths.primaryCandidates,
+          legacyCandidates: paths.legacyCandidates,
+        };
+        await load(lastLoad.primary, lastLoad.primaryCandidates, lastLoad.legacyCandidates);
       },
 
       reload: async () => {
         const {configPath} = get();
-        if (!configPath) return;
-        await load(configPath);
+        if (!configPath || !lastLoad) return;
+        await load(configPath, lastLoad.primaryCandidates, lastLoad.legacyCandidates);
       },
 
       setSelectedModel: async (id) => {
@@ -287,7 +353,7 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
         if (trimmedId in config.llm.models) {
           return {ok: false, error: `Модель "${trimmedId}" уже существует`};
         }
-        const models = {...config.llm.models, [trimmedId]: model};
+        const models = {...config.llm.models, [trimmedId]: runtimeModelToConfigModel(model)};
         const defaultModel = config.llm.defaultModel || trimmedId;
         return persist({...config, llm: {...config.llm, models, defaultModel}});
       },
@@ -303,7 +369,10 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
         } catch (e) {
           return {ok: false, error: String(e)};
         }
-        const models = {...config.llm.models, [trimmedId]: model};
+        const models = {
+          ...config.llm.models,
+          [trimmedId]: runtimeModelToConfigModel(model),
+        };
         return persist({...config, llm: {...config.llm, models}});
       },
 
@@ -323,20 +392,34 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
 
       updateRequest: async (patch) => {
         const {config} = get();
+        const next = llmRuntimeRequest(config);
         return persist({
           ...config,
-          llm: {...config.llm, request: {...config.llm.request, ...patch}},
+          retry: {
+            maxAttempts: patch.retries ?? next.retries,
+            delaySeconds:
+              patch.retryBackoffMs !== undefined
+                ? patch.retryBackoffMs / 1000
+                : config.retry.delaySeconds,
+          },
         });
       },
 
       updateAppSettings: async (patch) => {
         const {config} = get();
         const assistant = patch.assistant;
+        const filesPatch = patch.files;
         return persist({
           ...config,
           app: {
             editor: {...config.app.editor, ...patch.editor},
-            files: {...config.app.files, ...patch.files},
+            files: {
+              ...config.app.files,
+              ...(filesPatch?.hidden !== undefined ? {hidden: filesPatch.hidden} : {}),
+              ...(filesPatch?.text
+                ? {text: {...config.app.files.text, ...filesPatch.text}}
+                : {}),
+            },
             assistant: {
               ...config.app.assistant,
               ...(assistant
@@ -354,8 +437,8 @@ export function createConfigStore(io: ConfigIo = defaultIo()) {
       },
 
       getSelectedModel: () => {
-        const {config} = get();
-        return config.llm.models[config.llm.defaultModel] ?? null;
+        const {models, selectedModel} = get();
+        return models[selectedModel] ?? null;
       },
 
       clearError: () => set({error: null}),

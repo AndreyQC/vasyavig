@@ -1,33 +1,54 @@
-import {describe, expect, it} from "vitest";
+import {beforeEach, describe, expect, it} from "vitest";
 import {parseDocument} from "yaml";
 import {createConfigStore, type ConfigIo} from "./configStore";
+import {getFileKind} from "../lib/utils";
+import {resetTextFormatOverrides} from "../lib/textFormats";
+import type {RuntimeLlmModel} from "../lib/agent/config";
 
 const WS = "C:\\ws\\project.vasyavig-workspace";
-const CONFIG_PATH = "C:\\ws\\vasyavig.yaml";
+const CONFIG_PATH = "C:\\ws\\config_default.vasyavig.yaml";
+const LEGACY_PATH = "C:\\ws\\vasyavig.yaml";
 
 const BASE_CONFIG = `version: 1
 unknown_top: keep
 llm:
   default_model: fast
+  providers:
+    p:
+      base_url: https://llm.example/v1
+      api_key: crypto__TEST_ENV__abc
   models:
     fast:
+      provider: p
       label: Fast
-      base_url: https://llm.example/v1
       model: small
-      api_key: crypto__TEST_ENV__abc
-      capabilities:
-        streaming: true
-        json_mode: true
-        tools: false
-      data_scope: perimeter
     strong:
       label: Strong
       base_url: https://llm.example/v1
       model: large
       api_key: crypto__TEST_ENV__def
+app:
+  files:
+    hidden: false
+    text:
+      extensions: [custom]
+      names: [.env]
 `;
 
-function fakeIo(initial: Record<string, string> = {}) {
+const RUNTIME_MODEL: RuntimeLlmModel = {
+  label: "Fast",
+  baseUrl: "https://llm.example/v1",
+  model: "small",
+  apiKey: "crypto__TEST_ENV__abc",
+  temperature: 0.2,
+  maxTokens: 4096,
+  contextLimit: 32000,
+  timeoutMs: 60000,
+  capabilities: {streaming: true, jsonMode: false, tools: false},
+  dataScope: "perimeter",
+};
+
+function fakeIo(initial: Record<string, string> = {}, opts: {slug?: string} = {}) {
   const files = {...initial};
   const writes: Array<{path: string; content: string}> = [];
   const io: ConfigIo = {
@@ -41,6 +62,7 @@ function fakeIo(initial: Record<string, string> = {}) {
       files[path] = content;
       writes.push({path, content});
     },
+    ...(opts.slug !== undefined ? {getSlug: async () => opts.slug as string} : {}),
   };
   return {io, files, writes};
 }
@@ -49,8 +71,12 @@ function rawConfig(text: string): Record<string, unknown> {
   return parseDocument(text).toJS() as Record<string, unknown>;
 }
 
+beforeEach(() => {
+  resetTextFormatOverrides();
+});
+
 describe("configStore loading", () => {
-  it("loads models and default model from vasyavig.yaml next to workspace", async () => {
+  it("loads models and default model from config_default.vasyavig.yaml next to workspace", async () => {
     const {io} = fakeIo({[CONFIG_PATH]: BASE_CONFIG});
     const store = createConfigStore(io);
 
@@ -61,11 +87,30 @@ describe("configStore loading", () => {
     expect(state.configPath).toBe(CONFIG_PATH);
     expect(Object.keys(state.models)).toEqual(["fast", "strong"]);
     expect(state.selectedModel).toBe("fast");
-    expect(state.getSelectedModel()?.model).toBe("small");
+    expect(state.getSelectedModel()).toMatchObject({
+      model: "small",
+      baseUrl: "https://llm.example/v1",
+      apiKey: "crypto__TEST_ENV__abc",
+    });
     expect(state.writable).toBe(true);
+    // app.files.text из конфига дополняет встроенный дефолт.
+    expect(getFileKind("C:/docs/a.custom")).toBe("text");
+    expect(getFileKind("C:/docs/.env")).toBe("text");
+    expect(getFileKind("C:/docs/a.mk")).toBe("text");
   });
 
-  it("uses defaults without a file and creates it on the first save", async () => {
+  it("uses slug from VASYAVIG_CONFIG_SLUG (стор получает его из Rust)", async () => {
+    const slugPath = "C:\\ws\\config_andrey.vasyavig.yaml";
+    const {io} = fakeIo({[slugPath]: BASE_CONFIG}, {slug: "andrey"});
+    const store = createConfigStore(io);
+
+    await store.getState().loadForWorkspace(WS);
+
+    expect(store.getState().status).toBe("ready");
+    expect(store.getState().configPath).toBe(slugPath);
+  });
+
+  it("uses defaults without a file and creates config_default.vasyavig.yaml on the first save", async () => {
     const {io, files, writes} = fakeIo();
     const store = createConfigStore(io);
     await store.getState().loadForWorkspace(WS);
@@ -74,25 +119,35 @@ describe("configStore loading", () => {
     expect(store.getState().models).toEqual({});
     expect(store.getState().writable).toBe(true);
 
-    const result = await store.getState().addModel("fast", {
-      label: "Fast",
-      baseUrl: "https://llm.example/v1",
-      model: "small",
-      apiKey: "crypto__TEST_ENV__abc",
-      temperature: 0.2,
-      maxTokens: 4096,
-      contextLimit: 32000,
-      timeoutMs: 60000,
-      capabilities: {streaming: true, jsonMode: false, tools: false},
-      dataScope: "perimeter",
-    });
+    const result = await store.getState().addModel("fast", RUNTIME_MODEL);
 
     expect(result.ok).toBe(true);
     expect(writes).toHaveLength(1);
+    expect(writes[0].path).toBe(CONFIG_PATH);
     expect(files[CONFIG_PATH]).toContain("version: 1");
     expect(files[CONFIG_PATH]).toContain("default_model: fast");
+    expect(files[CONFIG_PATH]).toContain("встроенный дефолт");
     expect(store.getState().selectedModel).toBe("fast");
     expect(store.getState().status).toBe("ready");
+  });
+
+  it("falls back to legacy vasyavig.yaml and writes to the new file on save", async () => {
+    const {io, files, writes} = fakeIo({[LEGACY_PATH]: BASE_CONFIG});
+    const store = createConfigStore(io);
+
+    await store.getState().loadForWorkspace(WS);
+
+    expect(store.getState().status).toBe("ready");
+    expect(store.getState().configPath).toBe(CONFIG_PATH);
+    expect(Object.keys(store.getState().models)).toEqual(["fast", "strong"]);
+
+    const result = await store.getState().setSelectedModel("strong");
+
+    expect(result.ok).toBe(true);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].path).toBe(CONFIG_PATH);
+    expect(files[LEGACY_PATH]).toBe(BASE_CONFIG);
+    expect(rawConfig(files[CONFIG_PATH]).unknown_top).toBe("keep");
   });
 
   it("does not overwrite an invalid config and stays on defaults", async () => {
@@ -108,18 +163,7 @@ describe("configStore loading", () => {
     expect(store.getState().error).toMatch(/api_key/);
     expect(files[CONFIG_PATH]).toBe(invalid);
 
-    const result = await store.getState().addModel("m", {
-      label: "M",
-      baseUrl: "https://llm.example/v1",
-      model: "x",
-      apiKey: "",
-      temperature: 0.2,
-      maxTokens: 100,
-      contextLimit: 1000,
-      timeoutMs: 5000,
-      capabilities: {streaming: true, jsonMode: false, tools: false},
-      dataScope: "perimeter",
-    });
+    const result = await store.getState().addModel("m", {...RUNTIME_MODEL, apiKey: ""});
     expect(result.ok).toBe(false);
     expect(writes).toHaveLength(0);
     expect(files[CONFIG_PATH]).toBe(invalid);
@@ -129,11 +173,14 @@ describe("configStore loading", () => {
     const {io} = fakeIo({[CONFIG_PATH]: BASE_CONFIG});
     const store = createConfigStore(io);
     await store.getState().loadForWorkspace(WS);
+    expect(getFileKind("C:/docs/a.custom")).toBe("text");
+
     await store.getState().loadForWorkspace(null);
 
     expect(store.getState().status).toBe("idle");
     expect(store.getState().configPath).toBeNull();
     expect(store.getState().models).toEqual({});
+    expect(getFileKind("C:/docs/a.custom")).toBe("unsupported");
   });
 });
 
@@ -206,16 +253,10 @@ describe("configStore model switching", () => {
     await store.getState().loadForWorkspace(WS);
 
     const result = await store.getState().addModel("plain", {
+      ...RUNTIME_MODEL,
       label: "Plain",
-      baseUrl: "https://llm.example/v1",
       model: "x",
       apiKey: "sk-plain",
-      temperature: 0.2,
-      maxTokens: 100,
-      contextLimit: 1000,
-      timeoutMs: 5000,
-      capabilities: {streaming: true, jsonMode: false, tools: false},
-      dataScope: "perimeter",
     });
 
     expect(result.ok).toBe(false);

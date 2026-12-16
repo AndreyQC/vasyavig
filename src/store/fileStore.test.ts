@@ -26,6 +26,7 @@ vi.mock("../hooks/useTauriFS", () => ({
   openFolderDialog: vi.fn(),
   readFile: vi.fn(),
   readFileLatin1: vi.fn(),
+  readFileTextAuto: vi.fn(),
   renamePath: vi.fn(),
   saveWorkspaceFileDialog: vi.fn(),
   unwatchFolder: vi.fn(async () => {}),
@@ -33,7 +34,7 @@ vi.mock("../hooks/useTauriFS", () => ({
   writeFile: vi.fn(async () => {}),
 }));
 
-const {listDirectory, readFile, readFileLatin1, renamePath, saveWorkspaceFileDialog, unwatchFolder, watchFolder, writeFile} =
+const {listDirectory, readFile, readFileLatin1, readFileTextAuto, renamePath, saveWorkspaceFileDialog, unwatchFolder, watchFolder, writeFile} =
   await import("../hooks/useTauriFS");
 const {createDir: createDirFs} = await import("../hooks/useTauriFS");
 
@@ -367,6 +368,44 @@ describe("fileStore.openFile (image/email/html)", () => {
     await useFileStore.getState().openFile("C:/docs/letter.htm", {preview: true});
     const tab = useEditorStore.getState().tabs.find((t) => t.path === "C:/docs/letter.htm");
     expect(tab).toMatchObject({kind: "html", preview: true});
+  });
+});
+
+describe("fileStore.openFile (text, VSV-REQ-00013)", () => {
+  it("новые текстовые форматы и имена открываются через readFileTextAuto", async () => {
+    for (const path of ["C:/repo/Makefile", "C:/repo/.gitignore", "C:/repo/a.mk", "C:/repo/x.toml"]) {
+      (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("content of " + path);
+      await useFileStore.getState().openFile(path);
+      const tab = useEditorStore.getState().tabs.find((t) => t.path === path);
+      expect(tab).toMatchObject({kind: "text", content: "content of " + path});
+      expect(readFileTextAuto).toHaveBeenLastCalledWith(path);
+    }
+    expect(readFile).not.toHaveBeenCalled();
+    expect(readFileLatin1).not.toHaveBeenCalled();
+  });
+
+  it("csv тоже читается через readFileTextAuto", async () => {
+    (readFileTextAuto as ReturnType<typeof vi.fn>).mockResolvedValueOnce("a;b");
+    await useFileStore.getState().openFile("C:/docs/data.csv");
+    expect(readFileTextAuto).toHaveBeenCalledWith("C:/docs/data.csv");
+    const tab = useEditorStore.getState().tabs.find((t) => t.path === "C:/docs/data.csv");
+    expect(tab).toMatchObject({kind: "text", content: "a;b"});
+  });
+
+  it(".env без добавления в конфиг — unsupported с подсказкой про конфигурацию", async () => {
+    await useFileStore.getState().openFile("C:/repo/.env");
+    expect(useFileStore.getState().error).toBe("errors.unsupportedType:.env");
+    expect(readFileTextAuto).not.toHaveBeenCalled();
+    expect(useEditorStore.getState().tabs).toHaveLength(0);
+  });
+
+  it("бинарный файл с текстовым расширением: ошибка чтения, вкладка не открывается", async () => {
+    (readFileTextAuto as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("Файл выглядит как бинарный и не может быть открыт"),
+    );
+    await useFileStore.getState().openFile("C:/docs/weird.mk");
+    expect(useFileStore.getState().error).toContain("бинарный");
+    expect(useEditorStore.getState().tabs).toHaveLength(0);
   });
 });
 

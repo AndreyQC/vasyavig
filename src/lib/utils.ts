@@ -4,8 +4,8 @@ import {
   IMAGE_EXTENSIONS,
   MARKDOWN_EXTENSIONS,
   OFFICE_EXTENSIONS,
-  TEXT_EXTENSIONS,
 } from "./constants";
+import {isSupportedTextExtension, isSupportedTextName} from "./textFormats";
 
 export type FileKind = "markdown" | "text" | "office" | "image" | "email" | "html" | "unsupported";
 
@@ -60,15 +60,16 @@ export function remapPath(path: string, oldPath: string, newPath: string): strin
   return null;
 }
 
-/** Определяет способ открытия файла по расширению. */
+/** Определяет способ открытия файла по расширению/имени (эффективный список текста — из конфига). */
 export function getFileKind(path: string): FileKind {
   const ext = getExtension(path);
   if ((MARKDOWN_EXTENSIONS as readonly string[]).includes(ext)) return "markdown";
-  if ((TEXT_EXTENSIONS as readonly string[]).includes(ext)) return "text";
   if ((OFFICE_EXTENSIONS as readonly string[]).includes(ext)) return "office";
   if ((IMAGE_EXTENSIONS as readonly string[]).includes(ext)) return "image";
   if ((EML_EXTENSIONS as readonly string[]).includes(ext)) return "email";
   if ((HTML_EXTENSIONS as readonly string[]).includes(ext)) return "html";
+  if (isSupportedTextExtension(ext)) return "text";
+  if (isSupportedTextName(getFileName(path))) return "text";
   return "unsupported";
 }
 
@@ -91,7 +92,7 @@ export function isMdYfmSwap(oldExt: string, newExt: string): boolean {
   return (a === "md" && b === "yfm") || (a === "yfm" && b === "md");
 }
 
-/** Язык Monaco по расширению файла (идея §8). */
+/** Язык Monaco по расширению/имени файла (идея §8). */
 const MONACO_LANG_MAP: Record<string, string> = {
   json: "json",
   py: "python",
@@ -111,8 +112,36 @@ const MONACO_LANG_MAP: Record<string, string> = {
   cpp: "cpp",
   c: "c",
   h: "cpp",
+  sh: "shell",
+  bash: "shell",
+  zsh: "shell",
+  ps1: "powershell",
+  bat: "bat",
+  cmd: "bat",
+  ini: "ini",
+  cfg: "ini",
+  conf: "ini",
+  toml: "ini",
+  env: "ini",
+  css: "css",
+  scss: "scss",
+  less: "less",
+  rb: "ruby",
+  php: "php",
+  pl: "perl",
+  lua: "lua",
+  r: "r",
+  kt: "kotlin",
+  swift: "swift",
+  cs: "csharp",
+  scala: "scala",
+  dart: "dart",
+  proto: "proto",
+  graphql: "graphql",
 };
 
 export function getMonacoLanguage(path: string): string {
+  const name = getFileName(path).toLowerCase();
+  if (name === "dockerfile") return "dockerfile";
   return MONACO_LANG_MAP[getExtension(path)] ?? "plaintext";
 }

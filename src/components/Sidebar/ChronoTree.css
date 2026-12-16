@@ -255,6 +255,14 @@
   background: var(--g-color-base-positive-heavy, #2d9b4b);
 }
 
+.chrono-tree__type-dot--chat {
+  background: var(--g-color-base-brand, #7c3aed);
+}
+
+.chrono-tree__type-dot--email {
+  background: var(--g-color-base-danger-heavy, #c94a4a);
+}
+
 .chrono-tree__type-name {
   flex: 1;
   min-width: 0;

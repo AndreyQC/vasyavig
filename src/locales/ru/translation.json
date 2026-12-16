@@ -36,7 +36,9 @@
     "types": {
       "plan": "plan",
       "task": "task",
-      "checkpoint": "checkpoint"
+      "checkpoint": "checkpoint",
+      "chat": "chat-дайджест",
+      "email": "email-дайджест"
     },
     "gapDays": "{{count}} дн.",
     "today": "сегодня",
@@ -219,7 +221,7 @@
     "label": "Язык интерфейса"
   },
   "errors": {
-    "unsupportedType": "Неподдерживаемый тип файла: {{name}}",
+    "unsupportedType": "Файл не может быть открыт: {{name}} — формат не поддерживается. При необходимости добавьте его расширение или имя в app.files.text конфигурации.",
     "toastTitle": "Ошибка",
     "workspaceLoad": "Не удалось загрузить workspace: {{reason}}",
     "workspaceBadFormat": "неподдерживаемая версия или структура файла",

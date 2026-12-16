@@ -18,7 +18,7 @@ import {
   watchFolder,
   writeFile,
 } from "../hooks/useTauriFS";
-import {getExtension, getFileKind, getFileName, getParentDir, joinPath, remapPath, replaceExtension} from "../lib/utils";
+import {getFileKind, getFileName, getParentDir, joinPath, remapPath, replaceExtension} from "../lib/utils";
 import i18n from "../lib/i18n";
 import {pickNextColor, type PaletteColor, type RootInfo} from "../lib/rootColors";
 import {normalizePath, pathsLosingRoot, resolveRoot} from "../lib/roots";
@@ -429,7 +429,7 @@ export const useFileStore = create<FileState>((set, get) => ({
       const content =
         kind === "email"
           ? await readFileLatin1(path)
-          : kind === "text" && getExtension(path) === "csv"
+          : kind === "text"
             ? await readFileTextAuto(path)
             : await readFile(path);
       useEditorStore.getState().openTab({path, kind, content}, opts);

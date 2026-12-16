@@ -7,6 +7,7 @@ import {normalizeJoin, getExtension} from "../lib/utils";
 import {
   buildChronoTree,
   buildChronoSegments,
+  digestDateFromPath,
   taskDateFromPath,
   type ChronoDay,
   type ChronoSegment,
@@ -26,6 +27,9 @@ const PLANS_DIR = `${HARNESS_DOCS}/harness_plans`;
 const TASKS_DIR = `${HARNESS_DOCS}/harness_tasks`;
 const CHECKPOINTS_DIR = `${HARNESS_DOCS}/harness_checkpoints`;
 const ARCHIVE_DIR = "archive";
+const COMMUNICATION_DIR = "docs/13_communication";
+const CHATS_DIR = `${COMMUNICATION_DIR}/chats`;
+const MAILS_DIR = `${COMMUNICATION_DIR}/mails`;
 
 export interface ChronoRootData {
   plans: string[];
@@ -34,6 +38,9 @@ export interface ChronoRootData {
   taskDirs: string[];
   /** Прочитанные файлы задач (repo-relative). */
   taskFiles: string[];
+  /** Файлы-дайджесты чатов/писем (repo-relative, VSV-REQ-00014). */
+  chats: string[];
+  emails: string[];
   /** Даты, для которых каталоги задач уже прочитаны. */
   loadedDates: Set<string>;
 }
@@ -152,13 +159,39 @@ async function collectCheckpoints(repoRoot: string): Promise<string[]> {
   return files.map((path) => toRepoPath(repoRoot, path));
 }
 
+/**
+ * Дайджесты коммуникаций (VSV-REQ-00014): только `.md` с именем
+ * `<YYYY-MM-DD>.md` непосредственно в каталоге; остальные файлы и подкаталоги
+ * игнорируются.
+ */
+async function collectDigests(repoRoot: string, relativeDir: string): Promise<string[]> {
+  const nodes = await listSafe(normalizeJoin(repoRoot, relativeDir));
+  const files: string[] = [];
+  for (const node of nodes) {
+    if (node.isDir || !isMarkdown(node.name)) continue;
+    if (digestDateFromPath(node.name) == null) continue;
+    files.push(toRepoPath(repoRoot, node.path));
+  }
+  return files;
+}
+
 async function readRoot(repoRoot: string): Promise<ChronoRootData> {
-  const [plans, taskDirs, checkpoints] = await Promise.all([
+  const [plans, taskDirs, checkpoints, chats, emails] = await Promise.all([
     collectPlans(repoRoot),
     collectTaskDirs(repoRoot),
     collectCheckpoints(repoRoot),
+    collectDigests(repoRoot, CHATS_DIR),
+    collectDigests(repoRoot, MAILS_DIR),
   ]);
-  return {plans, checkpoints, taskDirs, taskFiles: [], loadedDates: new Set()};
+  return {
+    plans,
+    checkpoints,
+    taskDirs,
+    taskFiles: [],
+    chats,
+    emails,
+    loadedDates: new Set(),
+  };
 }
 
 /** Прочитать содержимое каталогов задач для одной даты (лениво). */
@@ -256,6 +289,8 @@ export function useChronoData(repoRoot: string, treeRef: unknown): UseChronoData
             tasks: data.taskFiles,
             checkpoints: data.checkpoints,
             taskDirs: data.taskDirs,
+            chats: data.chats,
+            emails: data.emails,
           })
         : [],
     [data],
