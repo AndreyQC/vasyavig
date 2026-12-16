@@ -4,7 +4,9 @@ import {
   buildChronoSegments,
   checkpointDateFromPath,
   COLLAPSE_THRESHOLD,
+  CHRONO_TYPES,
   daysBetweenIso,
+  digestDateFromPath,
   formatMonthParts,
   groupByMonth,
   isDateInMonth,
@@ -51,6 +53,14 @@ describe("chronoTree: даты из путей (VSV-REQ-00003)", () => {
     expect(checkpointDateFromPath("harness_docs/harness_checkpoints/20261301_001_checkpoint.md")).toBeNull();
   });
 
+  it("дайджесты чатов и писем — дата из имени файла YYYY-MM-DD.md (VSV-REQ-00014)", () => {
+    expect(digestDateFromPath("docs/13_communication/chats/2026-12-15.md")).toBe("2026-12-15");
+    expect(digestDateFromPath("docs/13_communication/mails/2026-12-01.md")).toBe("2026-12-01");
+    expect(digestDateFromPath("docs/13_communication/chats/2026-13-01.md")).toBeNull();
+    expect(digestDateFromPath("docs/13_communication/chats/README.md")).toBeNull();
+    expect(digestDateFromPath("docs/13_communication/chats/2026-12-15.txt")).toBeNull();
+  });
+
   it("дата и месяц — календарные, без ролловера", () => {
     expect(isValidIsoDate("2026-02-29")).toBe(false);
     expect(isValidIsoDate("2024-02-29")).toBe(true);
@@ -74,11 +84,73 @@ describe("buildChronoTree: раскладка по датам и типам (VSV
       plans: [PLAN],
       tasks: [TASK],
       checkpoints: [CHECKPOINT],
+      chats: ["docs/13_communication/chats/2026-12-10.md"],
+      emails: ["docs/13_communication/mails/2026-12-10.md"],
     });
-    expect(days[0].types.map((t) => t.type)).toEqual(["plan", "task", "checkpoint"]);
+    expect(days[0].types.map((t) => t.type)).toEqual([
+      "plan",
+      "task",
+      "checkpoint",
+      "chat",
+      "email",
+    ]);
+    expect(CHRONO_TYPES).toEqual(["plan", "task", "checkpoint", "chat", "email"]);
 
     const planOnly = buildChronoTree({plans: [PLAN], tasks: [], checkpoints: []});
     expect(planOnly[0].types.map((t) => t.type)).toEqual(["plan"]);
+  });
+
+  it("дайджесты: пустые типы скрыты, дата только с дайджестом активна", () => {
+    const days = buildChronoTree({
+      plans: [],
+      tasks: [],
+      checkpoints: [],
+      chats: ["docs/13_communication/chats/2026-12-15.md"],
+      emails: ["docs/13_communication/mails/2026-12-01.md"],
+    });
+    expect(days.map((d) => d.date)).toEqual(["2026-12-15", "2026-12-01"]);
+    expect(days[0].types.map((t) => t.type)).toEqual(["chat"]);
+    expect(days[0].types[0].files.map((f) => f.path)).toEqual([
+      "docs/13_communication/chats/2026-12-15.md",
+    ]);
+    expect(days[1].types.map((t) => t.type)).toEqual(["email"]);
+    expect(days[1].types[0].files[0].name).toBe("2026-12-01.md");
+
+    // дата только с дайджестом в той же дате склеивается с планом
+    const merged = buildChronoTree({
+      plans: [PLAN],
+      tasks: [],
+      checkpoints: [],
+      chats: ["docs/13_communication/chats/2026-12-10.md"],
+      emails: [],
+    });
+    expect(merged).toHaveLength(1);
+    expect(merged[0].types.map((t) => t.type)).toEqual(["plan", "chat"]);
+
+    // невалидное имя файла/не тот формат не создаёт дат и групп
+    const ignored = buildChronoTree({
+      plans: [],
+      tasks: [],
+      checkpoints: [],
+      chats: ["docs/13_communication/chats/README.md"],
+      emails: ["docs/13_communication/mails/2026-12-01.txt"],
+    });
+    expect(ignored).toEqual([]);
+  });
+
+  it("дата только с дайджестом участвует в расчёте пропусков", () => {
+    const days = buildChronoTree({
+      plans: [PLAN],
+      tasks: [],
+      checkpoints: [],
+      chats: ["docs/13_communication/chats/2026-12-01.md"],
+      emails: [],
+    });
+    expect(days.map((d) => d.date)).toEqual(["2026-12-10", "2026-12-01"]);
+    const segments = buildChronoSegments(days);
+    expect(segments.map((s) => s.kind)).toEqual(["day", "gap", "day"]);
+    const gap = segments[1];
+    expect(gap.kind === "gap" ? gap.gap.days : null).toBe(8);
   });
 
   it("архивные документы попадают на свою дату, узла archive нет", () => {

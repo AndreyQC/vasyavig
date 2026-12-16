@@ -17,8 +17,11 @@
  *   сегмент-плейсхолдер «N дн.» (VSV-REQ-00005).
  */
 
-/** Порядок подбусин типов (VSV-REQ-00003): plan → task → checkpoint. */
-export const CHRONO_TYPES = ["plan", "task", "checkpoint"] as const;
+/**
+ * Порядок подбусин типов (VSV-REQ-00003, VSV-REQ-00014):
+ * plan → task → checkpoint → chat → email.
+ */
+export const CHRONO_TYPES = ["plan", "task", "checkpoint", "chat", "email"] as const;
 
 export type ChronoDocType = (typeof CHRONO_TYPES)[number];
 
@@ -42,6 +45,10 @@ export interface ChronoSource {
    * появляется, когда файлы каталога загружены.
    */
   taskDirs?: string[];
+  /** Дайджесты чатов: `docs/13_communication/chats/<YYYY-MM-DD>.md` (VSV-REQ-00014). */
+  chats?: string[];
+  /** Дайджесты писем: `docs/13_communication/mails/<YYYY-MM-DD>.md` (VSV-REQ-00014). */
+  emails?: string[];
 }
 
 export interface ChronoFile {
@@ -137,11 +144,22 @@ export function checkpointDateFromPath(path: string): string | null {
   return isValidIsoDate(iso) ? iso : null;
 }
 
+/**
+ * Дата дайджеста коммуникаций — только из имени `<YYYY-MM-DD>.md`
+ * (VSV-REQ-00014); прочие имена и невалидные даты не дают даты.
+ */
+export function digestDateFromPath(path: string): string | null {
+  const match = basename(path).match(/^(\d{4}-\d{2}-\d{2})\.md$/i);
+  if (!match) return null;
+  return isValidIsoDate(match[1]) ? match[1] : null;
+}
+
 /** Дата документа по типу (или null, если имя/каталог не по шаблону). */
 export function chronoDateFromPath(type: ChronoDocType, path: string): string | null {
   if (type === "plan") return planDateFromPath(path);
   if (type === "task") return taskDateFromPath(path);
-  return checkpointDateFromPath(path);
+  if (type === "checkpoint") return checkpointDateFromPath(path);
+  return digestDateFromPath(path);
 }
 
 /** Число календарных дней между датами (later - earlier), UTC — без DST. */
@@ -158,10 +176,11 @@ interface DayBucket {
 }
 
 function emptyBucket(date: string): DayBucket {
-  return {
-    date,
-    files: {plan: new Map(), task: new Map(), checkpoint: new Map()},
-  };
+  const files = {} as Record<ChronoDocType, Map<string, ChronoFile>>;
+  for (const type of CHRONO_TYPES) {
+    files[type] = new Map();
+  }
+  return {date, files};
 }
 
 function addFile(bucket: DayBucket, type: ChronoDocType, path: string): void {
@@ -195,6 +214,8 @@ export function buildChronoTree(source: ChronoSource): ChronoDay[] {
   add("plan", source.plans);
   add("task", source.tasks);
   add("checkpoint", source.checkpoints);
+  add("chat", source.chats);
+  add("email", source.emails);
 
   // каталоги задач дают бусину даты, даже если файлы ещё не прочитаны
   for (const dir of source.taskDirs ?? []) {

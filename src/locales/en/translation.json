@@ -36,7 +36,9 @@
     "types": {
       "plan": "plan",
       "task": "task",
-      "checkpoint": "checkpoint"
+      "checkpoint": "checkpoint",
+      "chat": "chat digest",
+      "email": "email digest"
     },
     "gapDays": "{{count}} d",
     "today": "today",
