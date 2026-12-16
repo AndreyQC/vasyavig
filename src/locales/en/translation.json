@@ -127,6 +127,15 @@
     "closeRight": "Close to the right",
     "closeAll": "Close all"
   },
+  "diskSync": {
+    "changed": "The file changed on disk. Choose what to do with your edits.",
+    "changedShort": "changed on disk",
+    "reload": "Reload from disk",
+    "keepMine": "Keep mine",
+    "missing": "The file was deleted or renamed on disk. Unsaved changes are kept in the tab.",
+    "missingShort": "file missing",
+    "saveAs": "Save as…"
+  },
   "imageViewer": {
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",

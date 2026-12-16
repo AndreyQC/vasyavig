@@ -2,6 +2,12 @@ import {create} from "zustand";
 import {getExtension, getFileName, getParentDir, isMdYfmSwap, remapPath, type FileKind} from "../lib/utils";
 import {saveFileDialog, writeFile} from "../hooks/useTauriFS";
 import {updateEntitiesIndexForContent} from "../lib/entitiesIndex";
+import {decideDiskSync, type TabDiskStatus} from "../lib/tabDiskSync";
+import {
+  clearAllScrollPositions,
+  clearScrollPositions,
+  moveScrollPositions,
+} from "../lib/scrollPositions";
 import {useUiStore} from "./uiStore";
 import {useSelectionStore} from "./selectionStore";
 
@@ -23,6 +29,16 @@ export interface EditorTab {
    * двойным кликом или первой правкой. Preview-вкладка никогда не dirty.
    */
   preview: boolean;
+  /** Внешнее состояние файла на диске (VSV-REQ-00012): конфликт или отсутствие. */
+  diskStatus?: TabDiskStatus;
+  /** Снимок содержимого с диска для «Перечитать с диска» при конфликте. */
+  diskContent?: string;
+  /**
+   * Счётчик внешних обновлений содержимого (авто-перечитка/«Перечитать»).
+   * Монтируется редактор один раз на path, поэтому по смене счётчика он
+   * заменяет контент через editor.replace без пересоздания компонента.
+   */
+  externalRevision?: number;
 }
 
 /** Результат «Сохранить как»: saved — записано; confirm — нужна модалка md↔yfm; cancelled — отмена. */
@@ -35,6 +51,13 @@ export type SaveAsResult =
 /** Вкладки с полным циклом правки/сохранения; image/email — только просмотр. */
 function isSavableKind(kind: FileKind): boolean {
   return kind === "markdown" || kind === "text";
+}
+
+/** Убирает поля внешнего состояния диска (после сохранения/снятия конфликта). */
+function clearDiskFields(tab: EditorTab): EditorTab {
+  if (tab.diskStatus === undefined && tab.diskContent === undefined) return tab;
+  const {diskStatus: _diskStatus, diskContent: _diskContent, ...rest} = tab;
+  return rest;
 }
 
 interface EditorState {
@@ -61,6 +84,12 @@ interface EditorState {
   saveActiveAs: () => Promise<SaveAsResult>;
   /** Подтверждённое «Сохранить как» (после модалки или без смены формата). */
   confirmSaveAs: (newPath: string) => Promise<string | null>;
+  /** Внешнее содержимое с диска (null — файл отсутствует); VSV-REQ-00012. */
+  syncTabWithDisk: (path: string, diskContent: string | null) => void;
+  /** «Перечитать с диска»: заменить содержимое снимком диска и снять dirty. */
+  reloadTabFromDisk: (path: string) => void;
+  /** «Оставить мои»: снять конфликт, сохранив правки пользователя. */
+  keepTabVersion: (path: string) => void;
 }
 
 export const useEditorStore = create<EditorState>((set, get) => {
@@ -77,17 +106,18 @@ export const useEditorStore = create<EditorState>((set, get) => {
     set((s) => ({
       tabs: s.tabs.map((t) =>
         t.path === tab.path
-          ? {
+          ? clearDiskFields({
               ...t,
               path: newPath,
               name: getFileName(newPath),
               savedContent: t.content,
               dirty: false,
-            }
+            })
           : t,
       ),
       activePath: s.activePath === tab.path ? newPath : s.activePath,
     }));
+    moveScrollPositions(tab.path, newPath);
     return null;
   }
 
@@ -113,6 +143,14 @@ export const useEditorStore = create<EditorState>((set, get) => {
         }));
         return;
       }
+      // VSV-REQ-00011: свежее открытие файла стартует сверху — сбрасываем
+      // возможный устаревший след позиции (после закрытия/замещения preview)
+      clearScrollPositions(path);
+      if (opts?.preview) {
+        for (const replaced of get().tabs.filter((t) => t.preview)) {
+          clearScrollPositions(replaced.path);
+        }
+      }
       const tab: EditorTab = {
         path,
         name: getFileName(path),
@@ -122,6 +160,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         dirty: false,
         mode: "wysiwyg",
         preview: opts?.preview ?? false,
+        externalRevision: 0,
       };
       set((s) => ({
         // новая preview-вкладка замещает предыдущую (та не бывает dirty —
@@ -132,6 +171,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
     },
 
     closeTab: (path) => {
+      clearScrollPositions(path);
       set((s) => {
         const tabs = s.tabs.filter((t) => t.path !== path);
         const activePath =
@@ -176,7 +216,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
       }
       set((s) => ({
         tabs: s.tabs.map((t) =>
-          t.path === path ? {...t, savedContent: t.content, dirty: false} : t,
+          t.path === path
+            ? clearDiskFields({...t, savedContent: t.content, dirty: false})
+            : t,
         ),
       }));
       // T3 (план 20261105_001, T3-11): инкремент словаря сущностей разметкой
@@ -197,13 +239,20 @@ export const useEditorStore = create<EditorState>((set, get) => {
       return firstError;
     },
 
-    closeAllTabs: () => set({tabs: [], activePath: null}),
+    closeAllTabs: () => {
+      clearAllScrollPositions();
+      set({tabs: [], activePath: null});
+    },
 
     remapPath: (oldPath, newPath) => {
       set((s) => {
         const tabs = s.tabs.map((t) => {
           const np = remapPath(t.path, oldPath, newPath);
-          return np ? {...t, path: np, name: getFileName(np)} : t;
+          if (np && np !== t.path) {
+            moveScrollPositions(t.path, np);
+            return {...t, path: np, name: getFileName(np)};
+          }
+          return t;
         });
         const activePath = s.activePath
           ? (remapPath(s.activePath, oldPath, newPath) ?? s.activePath)
@@ -236,5 +285,66 @@ export const useEditorStore = create<EditorState>((set, get) => {
     },
 
     confirmSaveAs: async (newPath) => writeAndMove(newPath),
+
+    syncTabWithDisk: (path, diskContent) => {
+      const tab = get().tabs.find((t) => t.path === path);
+      if (!tab) return;
+      const decision = decideDiskSync(tab, diskContent);
+      if (decision.action === "noop") return;
+      set((s) => ({
+        tabs: s.tabs.map((t) => {
+          if (t.path !== path) return t;
+          switch (decision.action) {
+            case "mark-missing":
+              return {...t, diskStatus: "missing"};
+            case "clear-status":
+              return clearDiskFields(t);
+            case "reload":
+              return {
+                ...clearDiskFields(t),
+                content: decision.content,
+                savedContent: decision.content,
+                dirty: false,
+                externalRevision: (t.externalRevision ?? 0) + 1,
+              };
+            case "mark-changed":
+              return {...t, diskStatus: "changed", diskContent: decision.content};
+          }
+        }),
+      }));
+      if (decision.action === "reload" && tab.kind === "markdown") {
+        void updateEntitiesIndexForContent(getParentDir(path), decision.content);
+      }
+    },
+
+    reloadTabFromDisk: (path) => {
+      const tab = get().tabs.find((t) => t.path === path);
+      if (!tab || tab.diskContent === undefined) return;
+      const content = tab.diskContent;
+      set((s) => ({
+        tabs: s.tabs.map((t) =>
+          t.path === path
+            ? {
+                ...clearDiskFields(t),
+                content,
+                savedContent: content,
+                dirty: false,
+                externalRevision: (t.externalRevision ?? 0) + 1,
+              }
+            : t,
+        ),
+      }));
+      if (tab.kind === "markdown") {
+        void updateEntitiesIndexForContent(getParentDir(path), content);
+      }
+    },
+
+    keepTabVersion: (path) => {
+      set((s) => ({
+        tabs: s.tabs.map((t) =>
+          t.path === path && t.diskStatus === "changed" ? clearDiskFields(t) : t,
+        ),
+      }));
+    },
   };
 });

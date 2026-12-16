@@ -1,5 +1,10 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {useEditorStore} from "./editorStore";
+import {
+  clearAllScrollPositions,
+  getScrollPosition,
+  saveScrollPosition,
+} from "../lib/scrollPositions";
 
 vi.mock("../hooks/useTauriFS", () => ({
   saveFileDialog: vi.fn(),
@@ -12,12 +17,13 @@ vi.mock("../lib/entitiesIndex", () => ({
   updateEntitiesIndexForContent: vi.fn(async () => {}),
 }));
 
-const {writeFile} = await import("../hooks/useTauriFS");
+const {writeFile, saveFileDialog} = await import("../hooks/useTauriFS");
 
 const initialState = useEditorStore.getState();
 
 beforeEach(() => {
   useEditorStore.setState(initialState, true);
+  clearAllScrollPositions();
   vi.clearAllMocks();
   (writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 });
@@ -271,5 +277,247 @@ describe("editorStore preview-вкладки (спека preview-tabs)", () => {
     const st = useEditorStore.getState();
     st.openTab({path: "/a.md", kind: "markdown", content: "A"}, {preview: true});
     expect(useEditorStore.getState().tabs[0].dirty).toBe(false);
+  });
+});
+
+describe("editorStore: синхронизация с диском (VSV-REQ-00012)", () => {
+  it("!dirty вкладка перечитывается автоматически и остаётся чистой", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.syncTabWithDisk("/a.md", "new");
+    const tab = useEditorStore.getState().tabs[0];
+    expect(tab).toMatchObject({
+      content: "new",
+      savedContent: "new",
+      dirty: false,
+      externalRevision: 1,
+    });
+    expect(tab.diskStatus).toBeUndefined();
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("preview-вкладка обновляется автоматически и остаётся preview", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"}, {preview: true});
+    st.syncTabWithDisk("/a.md", "new");
+    const tab = useEditorStore.getState().tabs[0];
+    expect(tab).toMatchObject({content: "new", dirty: false, preview: true});
+  });
+
+  it("фоновая (неактивная) вкладка обновляется без переключения на неё", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    st.openTab({path: "/b.md", kind: "markdown", content: "B"});
+    st.syncTabWithDisk("/a.md", "A2");
+    const s = useEditorStore.getState();
+    expect(s.activePath).toBe("/b.md");
+    expect(s.tabs.find((t) => t.path === "/a.md")).toMatchObject({
+      content: "A2",
+      savedContent: "A2",
+      dirty: false,
+    });
+  });
+
+  it("текстовая (Monaco) вкладка синхронизируется как markdown", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.sql", kind: "text", content: "SELECT 1"});
+    st.syncTabWithDisk("/a.sql", "SELECT 2");
+    expect(useEditorStore.getState().tabs[0]).toMatchObject({
+      content: "SELECT 2",
+      savedContent: "SELECT 2",
+      dirty: false,
+    });
+  });
+
+  it("dirty-вкладка не перезаписывается: диск → конфликт changed", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.updateContent("/a.md", "mine");
+    st.syncTabWithDisk("/a.md", "external");
+    expect(useEditorStore.getState().tabs[0]).toMatchObject({
+      content: "mine",
+      savedContent: "old",
+      dirty: true,
+      diskStatus: "changed",
+      diskContent: "external",
+    });
+    // дальнейшие правки не сбрасывают конфликт
+    st.updateContent("/a.md", "mine2");
+    expect(useEditorStore.getState().tabs[0].diskStatus).toBe("changed");
+  });
+
+  it("«Перечитать с диска» заменяет содержимое и снимает dirty (Split/превью получат content)", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.updateContent("/a.md", "mine");
+    st.syncTabWithDisk("/a.md", "external");
+    useEditorStore.getState().reloadTabFromDisk("/a.md");
+    const tab = useEditorStore.getState().tabs[0];
+    expect(tab).toMatchObject({
+      content: "external",
+      savedContent: "external",
+      dirty: false,
+      externalRevision: 1,
+    });
+    expect(tab.diskStatus).toBeUndefined();
+    expect(tab.diskContent).toBeUndefined();
+  });
+
+  it("«Оставить мои» сохраняет правки; последующее сохранение перезаписывает диск", async () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.updateContent("/a.md", "mine");
+    st.syncTabWithDisk("/a.md", "external");
+    useEditorStore.getState().keepTabVersion("/a.md");
+    const afterKeep = useEditorStore.getState().tabs[0];
+    expect(afterKeep).toMatchObject({content: "mine", dirty: true});
+    expect(afterKeep.diskStatus).toBeUndefined();
+    expect(afterKeep.diskContent).toBeUndefined();
+    await expect(useEditorStore.getState().saveTab("/a.md")).resolves.toBeNull();
+    expect(writeFile).toHaveBeenCalledWith("/a.md", "mine");
+    expect(useEditorStore.getState().tabs[0]).toMatchObject({dirty: false, savedContent: "mine"});
+  });
+
+  it("собственное сохранение не вызывает повторного чтения и ложного конфликта", async () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.updateContent("/a.md", "mine");
+    await useEditorStore.getState().saveTab("/a.md");
+    // watcher прочитал тот же текст, что записали мы сами
+    useEditorStore.getState().syncTabWithDisk("/a.md", "mine");
+    const tab = useEditorStore.getState().tabs[0];
+    expect(tab).toMatchObject({content: "mine", savedContent: "mine", dirty: false});
+    expect(tab.diskStatus).toBeUndefined();
+    expect(tab.externalRevision).toBe(0);
+  });
+
+  it("удаление/переименование: вкладка помечается missing, правки не теряются, авто-закрытия нет", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.updateContent("/a.md", "mine");
+    st.syncTabWithDisk("/a.md", null);
+    const s = useEditorStore.getState();
+    expect(s.tabs).toHaveLength(1);
+    expect(s.tabs[0]).toMatchObject({
+      content: "mine",
+      dirty: true,
+      diskStatus: "missing",
+    });
+    // повторное событие отсутствия — noop, статус не меняется
+    st.syncTabWithDisk("/a.md", null);
+    expect(useEditorStore.getState().tabs[0].diskStatus).toBe("missing");
+  });
+
+  it("missing-вкладка с правками сохраняется через «Сохранить как»", async () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.updateContent("/a.md", "mine");
+    st.syncTabWithDisk("/a.md", null);
+    (saveFileDialog as ReturnType<typeof vi.fn>).mockResolvedValueOnce("/b.md");
+    await expect(useEditorStore.getState().saveActiveAs()).resolves.toEqual({
+      type: "saved",
+      newPath: "/b.md",
+    });
+    expect(writeFile).toHaveBeenCalledWith("/b.md", "mine");
+    const tab = useEditorStore.getState().tabs[0];
+    expect(tab).toMatchObject({path: "/b.md", name: "b.md", savedContent: "mine", dirty: false});
+    expect(tab.diskStatus).toBeUndefined();
+  });
+
+  it("вернувшийся файл снимает missing: тот же текст → clear, другой у clean → reload", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "old"});
+    st.syncTabWithDisk("/a.md", null);
+    expect(useEditorStore.getState().tabs[0].diskStatus).toBe("missing");
+    st.syncTabWithDisk("/a.md", "old");
+    expect(useEditorStore.getState().tabs[0].diskStatus).toBeUndefined();
+    st.syncTabWithDisk("/a.md", null);
+    st.syncTabWithDisk("/a.md", "restored");
+    const tab = useEditorStore.getState().tabs[0];
+    expect(tab).toMatchObject({
+      content: "restored",
+      savedContent: "restored",
+      dirty: false,
+    });
+    expect(tab.diskStatus).toBeUndefined();
+  });
+});
+
+describe("editorStore: позиции прокрутки вкладок (VSV-REQ-00011)", () => {
+  it("закрытие вкладки сбрасывает её позицию прокрутки", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    saveScrollPosition("/a.md", "wysiwyg", {top: 120, left: 0});
+    st.closeTab("/a.md");
+    expect(getScrollPosition("/a.md", "wysiwyg")).toBeNull();
+  });
+
+  it("после закрытия и повторного открытия файл стартует сверху", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    saveScrollPosition("/a.md", "wysiwyg", {top: 120, left: 0});
+    st.closeTab("/a.md");
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    expect(getScrollPosition("/a.md", "wysiwyg")).toBeNull();
+  });
+
+  it("свежее открытие сбрасывает устаревший след позиции пути", () => {
+    const st = useEditorStore.getState();
+    saveScrollPosition("/a.md", "wysiwyg", {top: 99, left: 0});
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    expect(getScrollPosition("/a.md", "wysiwyg")).toBeNull();
+  });
+
+  it("повторное открытие уже открытой вкладки не сбрасывает позицию", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    saveScrollPosition("/a.md", "wysiwyg", {top: 55, left: 0});
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    expect(getScrollPosition("/a.md", "wysiwyg")).toEqual({top: 55, left: 0});
+  });
+
+  it("closeAllTabs сбрасывает позиции всех вкладок", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    st.openTab({path: "/b.sql", kind: "text", content: "B"});
+    saveScrollPosition("/a.md", "wysiwyg", {top: 10, left: 0});
+    saveScrollPosition("/b.sql", "monaco", {top: 20, left: 0});
+    st.closeAllTabs();
+    expect(getScrollPosition("/a.md", "wysiwyg")).toBeNull();
+    expect(getScrollPosition("/b.sql", "monaco")).toBeNull();
+  });
+
+  it("preview-замещение сбрасывает позицию замещённой preview-вкладки", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"}, {preview: true});
+    saveScrollPosition("/a.md", "wysiwyg", {top: 77, left: 0});
+    st.openTab({path: "/b.md", kind: "markdown", content: "B"}, {preview: true});
+    expect(getScrollPosition("/a.md", "wysiwyg")).toBeNull();
+    expect(getScrollPosition("/b.md", "wysiwyg")).toBeNull();
+  });
+
+  it("remapPath переносит позиции на новый путь", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    saveScrollPosition("/a.md", "wysiwyg", {top: 40, left: 0});
+    saveScrollPosition("/a.md", "markup", {top: 60, left: 0});
+    st.remapPath("/a.md", "/b.md");
+    expect(getScrollPosition("/a.md", "wysiwyg")).toBeNull();
+    expect(getScrollPosition("/b.md", "wysiwyg")).toEqual({top: 40, left: 0});
+    expect(getScrollPosition("/b.md", "markup")).toEqual({top: 60, left: 0});
+  });
+
+  it("«Сохранить как» переносит позиции на новый путь", async () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    st.updateContent("/a.md", "A2");
+    saveScrollPosition("/a.md", "wysiwyg", {top: 33, left: 0});
+    (saveFileDialog as ReturnType<typeof vi.fn>).mockResolvedValueOnce("/b.md");
+    await expect(useEditorStore.getState().saveActiveAs()).resolves.toEqual({
+      type: "saved",
+      newPath: "/b.md",
+    });
+    expect(getScrollPosition("/a.md", "wysiwyg")).toBeNull();
+    expect(getScrollPosition("/b.md", "wysiwyg")).toEqual({top: 33, left: 0});
   });
 });

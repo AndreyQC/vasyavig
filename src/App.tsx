@@ -14,6 +14,7 @@ import {ImageViewer} from "./components/EditorArea/ImageViewer";
 import {EmlViewer} from "./components/EditorArea/EmlViewer";
 import {HtmlViewer} from "./components/EditorArea/HtmlViewer";
 import {SplitView} from "./components/EditorArea/SplitView";
+import {DiskSyncBanner} from "./components/EditorArea/DiskSyncBanner";
 import {MainToolbar} from "./components/Toolbar/MainToolbar";
 import {StatusBar} from "./components/StatusBar/StatusBar";
 import {SaveConfirmModal} from "./components/Modals/SaveConfirmModal";
@@ -132,6 +133,7 @@ function App() {
           ) : activeTab ? (
             <>
               <MainToolbar path={activeTab.path} />
+              <DiskSyncBanner />
               <div className="editor-area__content">
                 {activeTab.kind === "markdown" ? (
                   activeTab.mode === "split" ? (

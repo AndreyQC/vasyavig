@@ -1,4 +1,4 @@
-import {useEffect} from "react";
+import {useEffect, useRef} from "react";
 import {MarkdownEditorView, useMarkdownEditor} from "@gravity-ui/markdown-editor";
 import {useThemeValue} from "@gravity-ui/uikit";
 import {useEditorStore} from "../../store/editorStore";
@@ -26,10 +26,36 @@ import {combineExtensions} from "../../lib/combineExtensions";
 import {registerEditor, unregisterEditor} from "../../lib/editorRegistry";
 import {getParentDir} from "../../lib/utils";
 import {resolveRoot} from "../../lib/roots";
+import type {ScrollPanel} from "../../lib/scrollPositions";
+import {useScrollPersistence} from "../../hooks/useScrollPersistence";
 
 interface Props {
   path: string;
   initialContent: string;
+}
+
+interface SavedScroll {
+  element: HTMLElement;
+  top: number;
+  left: number;
+}
+
+/** Запоминает прокрутку скроллеров панели (редактор/превью) перед заменой контента. */
+function captureScrollPositions(root: ParentNode): SavedScroll[] {
+  const saved: SavedScroll[] = [];
+  root.querySelectorAll<HTMLElement>("*").forEach((element) => {
+    if (element.scrollTop !== 0 || element.scrollLeft !== 0) {
+      saved.push({element, top: element.scrollTop, left: element.scrollLeft});
+    }
+  });
+  return saved;
+}
+
+function restoreScrollPositions(saved: SavedScroll[]): void {
+  for (const {element, top, left} of saved) {
+    if (element.scrollTop !== top) element.scrollTop = top;
+    if (element.scrollLeft !== left) element.scrollLeft = left;
+  }
 }
 
 /**
@@ -38,6 +64,7 @@ interface Props {
  * initialContent читается только при монтировании, дальше источник правды — store.
  */
 export function MarkdownEditor({path, initialContent}: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const editor = useMarkdownEditor(
     {
       preset: "full",
@@ -113,8 +140,12 @@ export function MarkdownEditor({path, initialContent}: Props) {
   }, [themeValue]);
 
   // change -> store (урок §5: состояние текста живёт в Zustand, не в компоненте)
+  const applyingExternal = useRef(false);
   useEffect(() => {
     const onChange = () => {
+      // программный editor.replace при внешней перечитке не должен помечать
+      // вкладку dirty из-за нормализации разметки сериализатором (VSV-REQ-00012)
+      if (applyingExternal.current) return;
       useEditorStore.getState().updateContent(path, editor.getValue());
     };
     editor.on("change", onChange);
@@ -122,6 +153,34 @@ export function MarkdownEditor({path, initialContent}: Props) {
       editor.off("change", onChange);
     };
   }, [editor, path]);
+
+  // Внешнее обновление содержимого (VSV-REQ-00012): авто-перечитка !dirty /
+  // preview и «Перечитать с диска». Компонент не пересоздаём — заменяем
+  // контент в editor и возвращаем прокрутку скроллеров панели.
+  const syncRevision = useEditorStore(
+    (s) => s.tabs.find((t) => t.path === path)?.externalRevision ?? 0,
+  );
+  const appliedRevision = useRef(syncRevision);
+  useEffect(() => {
+    if (syncRevision === appliedRevision.current) return;
+    appliedRevision.current = syncRevision;
+    const latest = useEditorStore.getState().tabs.find((t) => t.path === path);
+    if (!latest || editor.getValue() === latest.content) return;
+    const root = document.querySelector(".editor-area__content");
+    const savedScroll = root ? captureScrollPositions(root) : [];
+    applyingExternal.current = true;
+    try {
+      editor.replace(latest.content);
+    } finally {
+      queueMicrotask(() => {
+        applyingExternal.current = false;
+      });
+    }
+    restoreScrollPositions(savedScroll);
+    if (root) {
+      requestAnimationFrame(() => restoreScrollPositions(savedScroll));
+    }
+  }, [editor, path, syncRevision]);
 
   // Синхронизация режима из store (переключается через ModeSwitcher).
   // split = редактор WYSIWYG + отдельная панель превью (рендерится снаружи).
@@ -133,8 +192,33 @@ export function MarkdownEditor({path, initialContent}: Props) {
     }
   }, [editor, mode]);
 
+  // VSV-REQ-00011: позиция прокрутки вкладки по панели/режиму.
+  // Split хранит панель редактора отдельно от панели превью.
+  const scrollPanel: ScrollPanel =
+    mode === "split" ? "split-editor" : mode === "markup" ? "markup" : "wysiwyg";
+  useScrollPersistence(
+    path,
+    scrollPanel,
+    () => {
+      const root = rootRef.current;
+      if (!root) return null;
+      const selector =
+        scrollPanel === "markup" ? ".cm-scroller" : ".g-md-wysiwyg-editor__editor";
+      return root.querySelector<HTMLElement>(selector);
+    },
+    [path, scrollPanel],
+  );
+
   // stickyToolbar=false: тулбар Gravity и так не уезжает (он сиблинг скроллера,
   // а не его содержимое), а sticky-измерения дёргаются на каждый resize/scroll
   // и являются главным подозреваемым пропадания панелей (спека layout-stability)
-  return <MarkdownEditorView autofocus stickyToolbar={false} editor={editor} className="md-editor" />;
+  return (
+    <MarkdownEditorView
+      ref={rootRef}
+      autofocus
+      stickyToolbar={false}
+      editor={editor}
+      className="md-editor"
+    />
+  );
 }
