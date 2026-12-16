@@ -1,0 +1,125 @@
+# Пример глобального конфига vasyavig (VSV-REQ-00013).
+# Реальный файл: config_<slug>.vasyavig.yaml рядом с .vasyavig-workspace
+# (slug — VASYAVIG_CONFIG_SLUG, по умолчанию default). Реальные файлы
+# config_*.vasyavig.yaml исключены из git через .gitignore.
+# Секреты — только в формате crypto__<ENV_VAR>__<fernet> (или пустые).
+#
+# Секция llm — схема data-graph-tauri (providers/models/roles/api_format…).
+
+version: 1
+
+llm:
+  default_model: example
+  startup_probe: true
+  startup_probe_timeout_s: 20
+  # Роли агента: имя роли → ключ модели из llm.models.
+  roles:
+    orchestrator: example
+    fallback: example
+  # Провайдеры: общие base_url/формат/ключ для групп моделей.
+  providers:
+    example:
+      label: Example Provider
+      base_url: https://llm.example/v1
+      api_format: openai_chat      # openai_chat | anthropic_messages | openai_responses
+      api_key: crypto__VASYAVIG_LLM_KEY__<fernet>
+      # auth: bearer               # bearer | x_api_key (по умолчанию по формату)
+      # anthropic_version: "2023-06-01"
+      enabled: true
+      verify_ssl: true
+      # ssl_ca_bundle: certs/corp.pem
+      # headers:
+      #   x-extra: value
+  models:
+    example:
+      provider: example
+      label: Example Model
+      model: example-model
+      enabled: true
+      # context_window: 32000
+      # vision: false
+      # temperature: 0.2
+      # max_tokens: 4096
+      # base_url/api_key можно задать и на модели (override провайдера)
+      # external: false
+      # system_prompt_path: prompts/system.md
+      # user_prompt_template: prompts/user.md
+
+retry:
+  max_attempts: 3
+  delay_seconds: 2
+
+neo4j:
+  uri: bolt://localhost:7687
+  user: neo4j
+  password: crypto__VASYAVIG_NEO4J_KEY__<fernet>
+  database: neo4j
+  database_test: neo4j_test
+  enabled: true
+
+app:
+  editor:
+    spellcheck: ru+en
+    default_mode: wysiwyg
+    font_size: 14
+  files:
+    hidden: false
+    # Встроенный дефолт — продублирован для наглядности и действует всегда.
+    # Список дополняемый: свои расширения/имена можно добавлять сюда же
+    # (эффективный набор = встроенный дефолт ∪ значения из этого файла).
+    # .env / .env.local сознательно не входят в дефолт: добавьте их имя в
+    # names, если нужно открывать (например, «- .env»).
+    text:
+      extensions:  # встроенный дефолт
+        - txt
+        - csv
+        - json
+        - py
+        - sql
+        - js
+        - ts
+        - jsx
+        - tsx
+        - yaml
+        - yml
+        - xml
+        - log
+        - rs
+        - go
+        - java
+        - cpp
+        - c
+        - h
+        - mk
+        - toml
+        - ini
+        - cfg
+        - conf
+        - sh
+        - ps1
+        - bat
+        - cmd
+      names:  # встроенный дефолт (dotfiles/имена без расширения, сравниваются без учёта регистра)
+        - .gitignore
+        - .gitattributes
+        - .editorconfig
+        - makefile
+        - dockerfile
+        - license
+        - readme
+        - changelog
+  assistant:
+    enabled: true
+    context:
+      include_document: true
+      include_selection: true
+      max_chars: 120000
+      chunking: headings
+    writes:
+      require_confirmation: true
+    masking:
+      mode: preview
+      detectors: [secrets, email, phone, ner, rules]
+    audit:
+      enabled: true
+      retain_runs: 50
