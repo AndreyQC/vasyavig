@@ -48,6 +48,7 @@ function tab(content: string, savedContent = content): EditorTab {
     dirty: content !== savedContent,
     mode: "wysiwyg",
     preview: false,
+    pinned: false,
   };
 }
 

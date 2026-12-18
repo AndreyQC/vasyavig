@@ -3,6 +3,7 @@ import {
   buildChronoTree,
   buildChronoSegments,
   checkpointDateFromPath,
+  collapseChronoDaysInMonth,
   COLLAPSE_THRESHOLD,
   CHRONO_TYPES,
   daysBetweenIso,
@@ -16,6 +17,7 @@ import {
   monthKey,
   planDateFromPath,
   taskDateFromPath,
+  toggleChronoDate,
   toggleChronoMonthState,
   type ChronoDay,
   type ChronoSegment,
@@ -287,7 +289,7 @@ describe("группы месяцев (VSV-REQ-00008)", () => {
   });
 });
 
-describe("раскрытие месяцев (VSV-REQ-00008)", () => {
+describe("раскрытие месяцев (VSV-REQ-00008)" + " и дат (VSV-REQ-00015)", () => {
   it("по умолчанию раскрыт только самый новый месяц", () => {
     expect(isMonthExpanded("2026-12", "2026-12", {})).toBe(true);
     expect(isMonthExpanded("2026-11", "2026-12", {})).toBe(false);
@@ -299,34 +301,51 @@ describe("раскрытие месяцев (VSV-REQ-00008)", () => {
     expect(isMonthExpanded("2026-12", "2026-12", {"2026-12": false})).toBe(false);
   });
 
-  it("свёртка месяца закрывает раскрытую дату внутри него", () => {
+  it("свёртка месяца закрывает все раскрытые даты внутри него", () => {
     const next = toggleChronoMonthState(
-      {overrides: {}, expandedDate: "2026-12-10"},
+      {overrides: {}, expandedDates: ["2026-12-10", "2026-12-09", "2026-11-20"]},
       "2026-12",
       "2026-12",
     );
     expect(next.overrides).toEqual({"2026-12": false});
-    expect(next.expandedDate).toBeNull();
+    expect(next.expandedDates).toEqual(["2026-11-20"]);
   });
 
-  it("свёртка месяца не трогает раскрытую дату другого месяца", () => {
+  it("свёртка месяца не трогает раскрытые даты другого месяца", () => {
     const next = toggleChronoMonthState(
-      {overrides: {}, expandedDate: "2026-11-20"},
+      {overrides: {}, expandedDates: ["2026-11-20", "2026-11-19"]},
       "2026-12",
       "2026-12",
     );
-    expect(next.expandedDate).toBe("2026-11-20");
+    expect(next.expandedDates).toEqual(["2026-11-20", "2026-11-19"]);
   });
 
-  it("повторный клик снова раскрывает месяц, раскрытая дата не восстанавливается", () => {
+  it("повторный клик снова раскрывает месяц, раскрытые даты не восстанавливаются", () => {
     const collapsed = toggleChronoMonthState(
-      {overrides: {}, expandedDate: "2026-12-10"},
+      {overrides: {}, expandedDates: ["2026-12-10"]},
       "2026-12",
       "2026-12",
     );
     const reopened = toggleChronoMonthState(collapsed, "2026-12", "2026-12");
     expect(reopened.overrides).toEqual({"2026-12": true});
-    expect(reopened.expandedDate).toBeNull();
+    expect(reopened.expandedDates).toEqual([]);
+  });
+
+  it("раскрытие даты: несколько дат одновременно, повторный клик сворачивает одну", () => {
+    const one = toggleChronoDate([], "2026-12-10");
+    expect(one).toEqual(["2026-12-10"]);
+    const two = toggleChronoDate(one, "2026-12-09");
+    expect(two).toEqual(["2026-12-10", "2026-12-09"]);
+    expect(toggleChronoDate(two, "2026-12-10")).toEqual(["2026-12-09"]);
+  });
+
+  it("«свернуть все дни» месяца убирает только дни этого месяца", () => {
+    expect(
+      collapseChronoDaysInMonth(
+        ["2026-12-10", "2026-11-20", "2026-12-09"],
+        "2026-12",
+      ),
+    ).toEqual(["2026-11-20"]);
   });
 
   it("дата принадлежит месяцу по префиксу YYYY-MM", () => {

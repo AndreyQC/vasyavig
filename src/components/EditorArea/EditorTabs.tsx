@@ -1,13 +1,14 @@
-import {useEffect, useMemo, useState} from "react";
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import type {CSSProperties} from "react";
 import {Button, Icon, Text} from "@gravity-ui/uikit";
-import {GraphNode, Xmark} from "@gravity-ui/icons";
+import {GraphNode, PinFill, Xmark} from "@gravity-ui/icons";
 import {useTranslation} from "react-i18next";
 import {useEditorStore} from "../../store/editorStore";
 import {useFileStore} from "../../store/fileStore";
 import {useUiStore} from "../../store/uiStore";
 import {useFileActions} from "../../hooks/useFileActions";
 import {resolveRoot} from "../../lib/roots";
+import {filterClosableTabPaths} from "../../lib/tabClose";
 import type {RootColor} from "../../lib/rootColors";
 import {HARNESS_ICON} from "../harnessIcon";
 
@@ -32,6 +33,7 @@ export function EditorTabs() {
   const tabs = useEditorStore((s) => s.tabs);
   const activePath = useEditorStore((s) => s.activePath);
   const setActiveTab = useEditorStore((s) => s.setActiveTab);
+  const toggleTabPin = useEditorStore((s) => s.toggleTabPin);
   const roots = useFileStore((s) => s.roots);
   const graphTabOpen = useUiStore((s) => s.graphTabOpen);
   const mainPane = useUiStore((s) => s.mainPane);
@@ -39,6 +41,24 @@ export function EditorTabs() {
   const closeGraphTab = useUiStore((s) => s.closeGraphTab);
   const {requestCloseTab} = useFileActions();
   const [menu, setMenu] = useState<TabMenuState | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef(new Map<string, HTMLDivElement>());
+
+  // VSV-REQ-00016: активная вкладка всегда остаётся в видимой области полосы
+  // (при открытии файла, переключении вкладки, смене числа вкладок).
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const el = activePath ? tabRefs.current.get(activePath) : null;
+    if (!strip || !el) return;
+    const stripRect = strip.getBoundingClientRect();
+    const tabRect = el.getBoundingClientRect();
+    const margin = 8;
+    if (tabRect.left < stripRect.left + margin) {
+      strip.scrollLeft += tabRect.left - (stripRect.left + margin);
+    } else if (tabRect.right > stripRect.right - margin) {
+      strip.scrollLeft += tabRect.right - (stripRect.right - margin);
+    }
+  }, [activePath, tabs.length, mainPane, graphTabOpen]);
 
   // Закрытие контекстного меню вкладки по клику вне и по Escape.
   useEffect(() => {
@@ -62,8 +82,10 @@ export function EditorTabs() {
    */
   const closeMany = (targets: string[]) => {
     const editor = useEditorStore.getState();
+    // VSV-REQ-00016: закреплённые вкладки массовым закрытием не затрагиваются
+    const closable = filterClosableTabPaths(editor.tabs, targets);
     let firstDirtyAsked = false;
-    for (const path of targets) {
+    for (const path of closable) {
       const tab = editor.tabs.find((t) => t.path === path);
       if (!tab) continue;
       if (tab.dirty && !firstDirtyAsked) {
@@ -88,7 +110,7 @@ export function EditorTabs() {
   if (tabs.length === 0 && !graphTabOpen) return null;
 
   return (
-    <div className="editor-tabs">
+    <div className="editor-tabs" ref={stripRef}>
       {tabs.map((tab) => {
         const info = tabRoots.get(tab.path) ?? {color: "neutral" as RootColor, harness: false};
         const style = {
@@ -99,7 +121,11 @@ export function EditorTabs() {
         return (
           <div
             key={tab.path}
-            className={`editor-tabs__tab${isActive ? " editor-tabs__tab--active" : ""}`}
+            ref={(el) => {
+              if (el) tabRefs.current.set(tab.path, el);
+              else tabRefs.current.delete(tab.path);
+            }}
+            className={`editor-tabs__tab${isActive ? " editor-tabs__tab--active" : ""}${tab.pinned ? " editor-tabs__tab--pinned" : ""}`}
             style={style}
             title={tab.path}
             onAuxClick={(e) => {
@@ -121,6 +147,15 @@ export function EditorTabs() {
                 useUiStore.getState().setMainPane("doc");
               }}
             >
+              {tab.pinned && (
+                <span
+                  className="editor-tabs__pin"
+                  title={t("tabs.pinned")}
+                  aria-label={t("tabs.pinned")}
+                >
+                  <Icon data={PinFill} size={11} />
+                </span>
+              )}
               {info.harness && (
                 <span className="editor-tabs__harness" aria-label={t("sidebar.harnessRepo")}>
                   <Icon data={HARNESS_ICON} size={12} />
@@ -194,6 +229,16 @@ export function EditorTabs() {
           style={{left: menu.x, top: menu.y}}
           onMouseDown={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            className="file-tree-context-menu__item"
+            onClick={() => {
+              setMenu(null);
+              toggleTabPin(menu.path);
+            }}
+          >
+            {tabs.find((t2) => t2.path === menu.path)?.pinned ? t("tabs.unpin") : t("tabs.pin")}
+          </button>
           <button
             type="button"
             className="file-tree-context-menu__item"

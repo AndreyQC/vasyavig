@@ -29,6 +29,11 @@ export interface EditorTab {
    * двойным кликом или первой правкой. Preview-вкладка никогда не dirty.
    */
   preview: boolean;
+  /**
+   * Закреплённая вкладка (VSV-REQ-00016): не закрывается массовыми командами
+   * («Закрыть другие/справа/все»); живет до перезапуска приложения.
+   */
+  pinned: boolean;
   /** Внешнее состояние файла на диске (VSV-REQ-00012): конфликт или отсутствие. */
   diskStatus?: TabDiskStatus;
   /** Снимок содержимого с диска для «Перечитать с диска» при конфликте. */
@@ -67,6 +72,8 @@ interface EditorState {
   openTab: (tab: {path: string; kind: FileKind; content: string}, opts?: {preview?: boolean}) => void;
   closeTab: (path: string) => void;
   setActiveTab: (path: string) => void;
+  /** Переключить закрепление вкладки (сессионно, VSV-REQ-00016). */
+  toggleTabPin: (path: string) => void;
   updateContent: (path: string, content: string) => void;
   setMode: (path: string, mode: EditorMode) => void;
 
@@ -160,6 +167,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         dirty: false,
         mode: "wysiwyg",
         preview: opts?.preview ?? false,
+        pinned: false,
         externalRevision: 0,
       };
       set((s) => ({
@@ -186,6 +194,16 @@ export const useEditorStore = create<EditorState>((set, get) => {
       useUiStore.getState().setCursorPos(null);
       useSelectionStore.getState().clearFor();
       set({activePath: path});
+    },
+
+    toggleTabPin: (path) => {
+      set((s) => ({
+        tabs: s.tabs.map((t) => {
+          if (t.path !== path) return t;
+          // закрепление снимает preview-статус (вкладка становится постоянной)
+          return {...t, pinned: !t.pinned, preview: t.pinned ? t.preview : false};
+        }),
+      }));
     },
 
     updateContent: (path, content) => {

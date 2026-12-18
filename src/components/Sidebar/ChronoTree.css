@@ -43,12 +43,9 @@
   top: 0;
   z-index: 4;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
   width: calc(100% + var(--chrono-edge-left) + var(--g-spacing-2));
   margin: 0 calc(0px - var(--g-spacing-2)) 0 calc(0px - var(--chrono-edge-left));
-  padding: 6px var(--g-spacing-2) 6px var(--chrono-edge-left);
-  border: none;
   border-top: 1px solid color-mix(in srgb, var(--accent, #888) 24%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--accent, #888) 24%, transparent);
   background: color-mix(
@@ -57,8 +54,6 @@
     var(--tint, var(--g-color-base-background))
   );
   color: var(--g-color-text-primary);
-  text-align: left;
-  cursor: pointer;
 }
 
 .chrono-tree__month:hover {
@@ -67,6 +62,44 @@
     var(--accent, #888) 20%,
     var(--tint, var(--g-color-base-background))
   );
+}
+
+.chrono-tree__month-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px var(--g-spacing-2) 6px var(--chrono-edge-left);
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chrono-tree__month-collapse-days {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: var(--g-spacing-2);
+  padding: 3px;
+  border: none;
+  border-radius: var(--g-border-radius-s);
+  background: transparent;
+  color: var(--g-color-text-secondary);
+  cursor: pointer;
+}
+
+.chrono-tree__month-collapse-days:hover:not(:disabled) {
+  background: var(--g-color-base-simple-hover);
+  color: var(--g-color-text-primary);
+}
+
+.chrono-tree__month-collapse-days:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .chrono-tree__month-name {

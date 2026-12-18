@@ -58,6 +58,7 @@ export function makeTab(path: string, content: string, extra: Partial<EditorTab>
     dirty: false,
     mode: "wysiwyg",
     preview: false,
+    pinned: false,
     ...extra,
   };
 }

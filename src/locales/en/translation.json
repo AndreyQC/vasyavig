@@ -44,6 +44,7 @@
     "today": "today",
     "expandMonth": "Expand {{month}}",
     "collapseMonth": "Collapse {{month}}",
+    "collapseDays": "Collapse all days",
     "empty": "No plans, tasks or checkpoints in harness_docs",
     "emptyDay": "No documents found for this date",
     "loading": "Reading harness_docs structure…",
@@ -127,7 +128,10 @@
     "close": "Close",
     "closeOthers": "Close others",
     "closeRight": "Close to the right",
-    "closeAll": "Close all"
+    "closeAll": "Close all",
+    "pin": "Pin tab",
+    "unpin": "Unpin tab",
+    "pinned": "Pinned tab"
   },
   "diskSync": {
     "changed": "The file changed on disk. Choose what to do with your edits.",
