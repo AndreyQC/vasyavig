@@ -5,6 +5,7 @@ import type {TaskSource} from "../../harnessTasks";
 import type {RootInfo} from "../../rootColors";
 import {getFileName, joinPath} from "../../utils";
 import {contentHash} from "../hash";
+import {SearchIndex} from "../search";
 import type {SelectionToolSnapshot} from "./deps";
 import type {HarnessIndexSnapshot, ToolDeps} from "./deps";
 
@@ -30,6 +31,7 @@ export interface FakeState {
   refreshCount: number;
   editors: Map<string, {replace: (text: string) => void}>;
   validateCalls: Array<{root: string; relativePath: string}>;
+  searchIndex: SearchIndex;
 }
 
 export interface FakeOptions {
@@ -88,7 +90,24 @@ export function fakeDeps(options: FakeOptions = {}): {deps: ToolDeps; state: Fak
     refreshCount: 0,
     editors: options.editors ?? new Map(),
     validateCalls: [],
+    searchIndex: null as unknown as SearchIndex,
   };
+
+  const searchIndex = new SearchIndex({
+    getRoots: () => state.roots,
+    getTabs: () => state.tabs,
+    getHarnessIndexes: () => state.indexes,
+    getFileTree: (rootPath) => state.trees[rootPath],
+    readFile: async (path) => {
+      if (!(path in state.files)) throw new Error(`нет файла: ${path}`);
+      return state.files[path];
+    },
+    getTaskSource: () => {
+      if (!state.taskSource) throw new Error("task source не задан");
+      return state.taskSource;
+    },
+  });
+  state.searchIndex = searchIndex;
 
   const deps: ToolDeps = {
     getTabs: () => state.tabs,
@@ -149,6 +168,7 @@ export function fakeDeps(options: FakeOptions = {}): {deps: ToolDeps; state: Fak
     waitForEditor: async (path) => state.editors.get(path) ?? null,
     hash: contentHash,
     now: () => ++clock,
+    searchIndex,
   };
 
   return {deps, state};

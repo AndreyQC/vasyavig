@@ -1,4 +1,4 @@
-import {useMemo} from "react";
+import {useMemo, useState} from "react";
 import {Button, Icon, Text, Tooltip} from "@gravity-ui/uikit";
 import {
   ArrowRotateRight,
@@ -25,6 +25,8 @@ import {ProposalCard} from "./ProposalCard";
 import {EmailResultCard} from "./EmailResultCard";
 import {MaskingPreview} from "./MaskingPreview";
 import {AuditViewerModal} from "./AuditViewerModal";
+import {SearchPanel} from "./SearchPanel";
+import {ChatPanel} from "./ChatPanel";
 import "./Assistant.css";
 
 /**
@@ -35,6 +37,7 @@ import "./Assistant.css";
  */
 export function AssistantPanel() {
   const {t} = useTranslation();
+  const [view, setView] = useState<"actions" | "search" | "chat">("actions");
   const model = useConfigStore((s) => s.models[s.selectedModel] ?? null);
   const status = useConfigStore((s) => s.status);
   const configPath = useConfigStore((s) => s.configPath);
@@ -129,7 +132,43 @@ export function AssistantPanel() {
         <ModelSelector />
       </div>
 
+      <div className="assistant-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "actions"}
+          className={`assistant-tabs__tab${view === "actions" ? " assistant-tabs__tab--active" : ""}`}
+          onClick={() => setView("actions")}
+        >
+          {t("assistant.tabs.actions")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "search"}
+          className={`assistant-tabs__tab${view === "search" ? " assistant-tabs__tab--active" : ""}`}
+          onClick={() => setView("search")}
+        >
+          {t("assistant.tabs.search")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "chat"}
+          className={`assistant-tabs__tab${view === "chat" ? " assistant-tabs__tab--active" : ""}`}
+          onClick={() => setView("chat")}
+        >
+          {t("assistant.tabs.chat")}
+        </button>
+      </div>
+
       <div className="assistant-panel__body">
+        {view === "search" ? (
+          <SearchPanel />
+        ) : view === "chat" ? (
+          <ChatPanel />
+        ) : (
+          <>
         <ContextChips />
 
         <div className="assistant-actions">
@@ -305,6 +344,8 @@ export function AssistantPanel() {
             </Tooltip>
           </div>
         </div>
+          </>
+        )}
       </div>
 
       <ModelSettingsModal />

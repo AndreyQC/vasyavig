@@ -75,13 +75,27 @@ export const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
     name: "search_documents",
     tier: "read",
     description:
-      "Лексический поиск по открытым вкладкам, реестру и файлам корней. Максимум 20 результатов, сниппет 200 символов.",
+      "Лексический поиск по открытому каталогу (файлы открытых корней, open-вкладки) и harness-документам (реестр, задачи). Слова через пробел — AND, фраза в кавычках — точная подстрока; регистр и ё/е не важны, без морфологии. Фильтры метаданных: type, status, dateFrom/dateTo, project, domain, assignee, ulid. Максимум 20 результатов, сниппет 200 символов, без абсолютных путей.",
     parameters: {
-      query: {type: "string", description: "Строка поиска (1..200 символов)"},
+      query: {
+        type: "string",
+        description: "Строка поиска (1..200 символов); можно не задавать при активном фильтре",
+      },
       rootId: {type: "string", description: "Ограничить поиск одним корнем (opaque rootId)"},
       limit: {type: "integer", description: "Максимум результатов (1..20, по умолчанию 10)"},
+      type: {type: "string", description: "Тип harness-документа из реестра (plan, result, requirement…)"},
+      status: {
+        type: "string",
+        description: "Канонический статус задачи из task-yaml (open, in_progress, done, cancelled)",
+      },
+      dateFrom: {type: "string", description: "Нижняя граница даты created включительно (YYYY-MM-DD)"},
+      dateTo: {type: "string", description: "Верхняя граница даты created включительно (YYYY-MM-DD)"},
+      project: {type: "string", description: "Проект из реестра harness-документов"},
+      domain: {type: "string", description: "Слаг домена или ULID карточки домена"},
+      assignee: {type: "string", description: "Исполнитель задачи из task-yaml"},
+      ulid: {type: "string", description: "ULID документа или уникальный префикс от 4 символов"},
     },
-    required: ["query"],
+    required: [],
   },
   get_related_documents: {
     name: "get_related_documents",
@@ -203,4 +217,33 @@ export const MODEL_TOOL_NAMES: readonly string[] = Object.values(TOOL_DEFINITION
 
 export function toolDefinition(name: string): ToolDefinition | null {
   return TOOL_DEFINITIONS[name] ?? null;
+}
+
+/** OpenAI-совместимые описания разрешённых модели инструментов (VSV-REQ-00022). */
+export function openAiToolDefinitions(): import("../provider").ChatToolDefinition[] {
+  return MODEL_TOOL_NAMES.map((name) => {
+    const definition = TOOL_DEFINITIONS[name];
+    const properties: Record<string, unknown> = {};
+    for (const [key, param] of Object.entries(definition.parameters)) {
+      const prop: Record<string, unknown> = {type: param.type, description: param.description};
+      if (param.enum) prop.enum = param.enum;
+      if (param.items) prop.items = {type: param.items.type};
+      if (param.minimum !== undefined) prop.minimum = param.minimum;
+      if (param.maximum !== undefined) prop.maximum = param.maximum;
+      properties[key] = prop;
+    }
+    return {
+      type: "function" as const,
+      function: {
+        name: definition.name,
+        description: definition.description,
+        parameters: {
+          type: "object",
+          properties,
+          required: [...definition.required],
+          additionalProperties: false,
+        },
+      },
+    };
+  });
 }

@@ -4,6 +4,8 @@ import {useEditorStore} from "../../../store/editorStore";
 import {useFileStore} from "../../../store/fileStore";
 import {useHarnessStore} from "../../../store/harnessStore";
 import {useUiStore} from "../../../store/uiStore";
+import {useConfigStore} from "../../../store/configStore";
+import {SearchIndex} from "../search";
 import {currentSelection} from "../../../store/selectionStore";
 import {
   createFile as createFileFs,
@@ -60,6 +62,8 @@ export interface ToolDeps {
   waitForEditor: (path: string) => Promise<{replace: (text: string) => void} | null>;
   hash: (text: string) => string;
   now: () => number;
+  /** Индекс поиска в памяти (VSV-REQ-00018); отсутствует — поиск строит разовый. */
+  searchIndex?: SearchIndex;
 }
 
 /** Ожидание монтирования редактора после переключения вкладки (apply). */
@@ -78,6 +82,31 @@ async function waitForEditor(
 
 function indexesSnapshot(): readonly HarnessIndexSnapshot[] {
   return Object.values(useHarnessStore.getState().indexes);
+}
+
+function taskSourceSnapshot(): TaskSource {
+  const indexes = useHarnessStore.getState().indexes;
+  return createIndexTaskSource({
+    getEntries: (repoRoot) => indexes[normalizePath(repoRoot)]?.entries,
+  });
+}
+
+let defaultSearchIndexInstance: SearchIndex | null = null;
+
+/** Общий индекс поиска приложения (в памяти, очищается при закрытии корней). */
+export function defaultSearchIndex(): SearchIndex {
+  if (!defaultSearchIndexInstance) {
+    defaultSearchIndexInstance = new SearchIndex({
+      getRoots: () => useFileStore.getState().roots,
+      getTabs: () => useEditorStore.getState().tabs,
+      getHarnessIndexes: indexesSnapshot,
+      getFileTree: (rootPath) => useFileStore.getState().trees[rootPath],
+      readFile,
+      getTaskSource: taskSourceSnapshot,
+      getExtraExtensions: () => useConfigStore.getState().config.app.files.text.extensions,
+    });
+  }
+  return defaultSearchIndexInstance;
 }
 
 export function defaultToolDeps(): ToolDeps {
@@ -105,12 +134,7 @@ export function defaultToolDeps(): ToolDeps {
     },
     getHarnessIndexes: indexesSnapshot,
     getFileTree: (rootPath) => useFileStore.getState().trees[rootPath],
-    getTaskSource: () => {
-      const indexes = useHarnessStore.getState().indexes;
-      return createIndexTaskSource({
-        getEntries: (repoRoot) => indexes[normalizePath(repoRoot)]?.entries,
-      });
-    },
+    getTaskSource: taskSourceSnapshot,
     validateCreateTarget,
     getEditor,
     setActiveTab: (path) => {
@@ -123,6 +147,7 @@ export function defaultToolDeps(): ToolDeps {
     waitForEditor: (path) => waitForEditor(path),
     hash: contentHash,
     now: () => Date.now(),
+    searchIndex: defaultSearchIndex(),
   };
 }
 

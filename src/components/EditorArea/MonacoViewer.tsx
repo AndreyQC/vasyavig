@@ -5,6 +5,7 @@ import {useThemeValue} from "@gravity-ui/uikit";
 import {getMonacoLanguage} from "../../lib/utils";
 import {getScrollPosition, saveScrollPosition} from "../../lib/scrollPositions";
 import {canonicalFsPath} from "../../lib/tabDiskSync";
+import {registerRevealHandler, unregisterRevealHandler, type RevealHandler} from "../../lib/revealRegistry";
 import {useEditorStore} from "../../store/editorStore";
 
 interface Props {
@@ -35,6 +36,7 @@ export function MonacoViewer({content, path, editable = false, onChange}: Props)
   const disposing = useRef(false);
   const prevContent = useRef(content);
   const prevPath = useRef(path);
+  const revealHandler = useRef<{path: string; handler: RevealHandler} | null>(null);
 
   // VSV-REQ-00011: смена вкладки в том же инстансе MonacoViewer (без
   // размонтирования) — запоминаем позицию старой, планируем восстановление новой.
@@ -94,6 +96,33 @@ export function MonacoViewer({content, path, editable = false, onChange}: Props)
       editorRef.current.setScrollPosition({scrollTop: target.top, scrollLeft: target.left});
       pendingRestore.current = false;
     });
+    // VSV-REQ-00020: переход к совпадению из поиска/цитат — прокрутка и
+    // выделение фрагмента по строке/колонке.
+    if (revealHandler.current) {
+      unregisterRevealHandler(revealHandler.current.path, revealHandler.current.handler);
+    }
+    const handler: RevealHandler = (revealTarget) => {
+      const model = editor.getModel();
+      if (!model || !revealTarget.line) return false;
+      const line = Math.min(Math.max(1, revealTarget.line), model.getLineCount());
+      const maxColumn = model.getLineMaxColumn(line);
+      const startColumn = Math.min(Math.max(1, revealTarget.column ?? 1), maxColumn);
+      const endColumn = Math.min(
+        maxColumn,
+        startColumn + Math.max(1, revealTarget.matchLength ?? 1),
+      );
+      editor.setSelection({
+        startLineNumber: line,
+        startColumn,
+        endLineNumber: line,
+        endColumn,
+      });
+      editor.revealLineInCenter(line);
+      editor.focus();
+      return true;
+    };
+    revealHandler.current = {path: pathRef.current, handler};
+    registerRevealHandler(pathRef.current, handler);
     editor.onDidScrollChange(() => {
       if (pendingRestore.current || disposing.current) return;
       saveMonacoScroll(pathRef.current, editor.getScrollTop(), editor.getScrollLeft());
@@ -104,6 +133,24 @@ export function MonacoViewer({content, path, editable = false, onChange}: Props)
       saveMonacoScroll(pathRef.current, editor.getScrollTop(), editor.getScrollLeft());
     });
   };
+
+  useEffect(
+    () => () => {
+      if (revealHandler.current) {
+        unregisterRevealHandler(revealHandler.current.path, revealHandler.current.handler);
+        revealHandler.current = null;
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const current = revealHandler.current;
+    if (!current || canonicalFsPath(current.path) === canonicalFsPath(path)) return;
+    unregisterRevealHandler(current.path, current.handler);
+    revealHandler.current = {path, handler: current.handler};
+    registerRevealHandler(path, current.handler);
+  }, [path]);
 
   return (
     <Editor

@@ -23,8 +23,8 @@ import {
   listOpenDocuments,
   listTasks,
   listWorkspaceRoots,
-  searchDocuments,
 } from "./read";
+import {searchDocuments, type SearchToolArgs} from "./search";
 import {proposeCreate, proposeInsert, proposeReplace} from "./propose";
 
 /**
@@ -122,11 +122,7 @@ export async function executeTool(
         result = await getDocument(ctx.deps, ctx.ids, limits, args as {ulid: string});
         break;
       case "search_documents":
-        result = await searchDocuments(ctx.deps, ctx.ids, args as {
-          query: string;
-          rootId?: string;
-          limit: number;
-        });
+        result = await searchDocuments(ctx.deps, ctx.ids, args as unknown as SearchToolArgs);
         break;
       case "get_related_documents":
         result = getRelatedDocuments(ctx.deps, args as {ulid: string});

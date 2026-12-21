@@ -123,3 +123,16 @@ app:
     audit:
       enabled: true
       retain_runs: 50
+
+# ---------------------------------------------------------------------------
+# Задел под asisay_memory_service (agent_memory_service, VSV-REQ-00023).
+# Секция читается будущим клиентом сервиса (parseMemoryConnection); по
+# умолчанию ВЫКЛЮЧЕНА. При выключенном/недоступном сервисе поиск и чат
+# работают на локальном движке. Токен — только crypto__<ENV>__<ciphertext>
+# (plain-секреты отклоняются), роль reader достаточна для поиска.
+# ---------------------------------------------------------------------------
+# memory:
+#   enabled: false
+#   base_url: https://memory.example
+#   space: personal-tasks
+#   token: crypto__VASYAVIG_MEMORY_TOKEN__<ciphertext>

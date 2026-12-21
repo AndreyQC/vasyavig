@@ -12,11 +12,35 @@ import type {LlmRequestConfig, RuntimeLlmModel} from "./config";
  * против локального mock-сервера, без Tauri.
  */
 
-export type ChatRole = "system" | "user" | "assistant";
+export type ChatRole = "system" | "user" | "assistant" | "tool";
+
+export interface ChatToolCall {
+  id: string;
+  type: "function";
+  function: {
+    name: string;
+    arguments: string;
+  };
+}
 
 export interface ChatMessage {
   role: ChatRole;
   content: string;
+  /** Для assistant-сообщения с вызовом инструментов (OpenAI tool-calling). */
+  tool_calls?: ChatToolCall[];
+  /** Для role="tool": id вызванного инструмента. */
+  tool_call_id?: string;
+  name?: string;
+}
+
+/** Описание инструмента в формате OpenAI tools/chat completions. */
+export interface ChatToolDefinition {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
 }
 
 export interface ChatTransportRequest {
@@ -64,6 +88,8 @@ export interface ChatOptions {
   stream?: boolean;
   /** Попросить JSON mode; применяется только при capability json_mode. */
   jsonMode?: boolean;
+  /** Доступные модели инструменты (только при capability tools). */
+  tools?: ChatToolDefinition[];
   runId?: string;
   onDelta?: (delta: string) => void;
   onRetry?: (attempt: number, error: string) => void;
@@ -81,6 +107,8 @@ export interface ChatResult {
   streaming: boolean;
   /** Был ли реально отправлен response_format (capability json_mode). */
   jsonMode: boolean;
+  /** Вызовы инструментов, запрошенные моделью (OpenAI tool_calls). */
+  toolCalls?: ChatToolCall[];
 }
 
 interface RunState {
@@ -118,9 +146,10 @@ async function cancelRustRun(runId: string): Promise<void> {
 
 /** Тело запроса OpenAI chat completions. */
 export function buildChatBody(
-  opts: Pick<ChatOptions, "model" | "messages" | "maxTokens" | "temperature">,
+  opts: Pick<ChatOptions, "model" | "messages" | "maxTokens" | "temperature" | "tools">,
   streaming: boolean,
   jsonMode: boolean,
+  useTools = false,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: opts.model.model,
@@ -130,6 +159,10 @@ export function buildChatBody(
     stream: streaming,
   };
   if (jsonMode) body.response_format = {type: "json_object"};
+  if (useTools && opts.tools && opts.tools.length > 0) {
+    body.tools = opts.tools;
+    body.tool_choice = "auto";
+  }
   return body;
 }
 
@@ -142,6 +175,51 @@ interface AttemptState {
   finishReason: string | null;
   /** Есть ли reasoning_content (reasoning-модель) — T4, D-3. */
   hasReasoning: boolean;
+  /** Накопитель tool_calls (stream: по index; non-stream: полные вызовы). */
+  toolCalls: Map<number, {id: string; name: string; arguments: string}>;
+}
+
+/** Извлечь/дополнить tool_calls из choice (delta или message). */
+function collectToolCalls(value: unknown, target: AttemptState["toolCalls"]): boolean {
+  if (!isRecord(value)) return false;
+  const choices = value.choices;
+  if (!Array.isArray(choices) || choices.length === 0) return false;
+  const choice = choices[0];
+  if (!isRecord(choice)) return false;
+  const delta = isRecord(choice.delta) ? choice.delta : null;
+  const message = isRecord(choice.message) ? choice.message : null;
+  const raw = delta?.tool_calls ?? message?.tool_calls;
+  if (!Array.isArray(raw)) return false;
+  let seen = false;
+  raw.forEach((item, position) => {
+    if (!isRecord(item)) return;
+    const index = typeof item.index === "number" ? item.index : position;
+    const fn = isRecord(item.function) ? item.function : null;
+    const id = typeof item.id === "string" ? item.id : "";
+    const name = fn && typeof fn.name === "string" ? fn.name : "";
+    const args = fn && typeof fn.arguments === "string" ? fn.arguments : "";
+    const current = target.get(index) ?? {id: "", name: "", arguments: ""};
+    if (id) current.id = id;
+    // В стриме name обычно приходит один раз; в non-stream это полное имя.
+    if (name) current.name = message ? name : current.name + name;
+    if (args) current.arguments += args;
+    target.set(index, current);
+    seen = true;
+  });
+  return seen;
+}
+
+function finalizeToolCalls(
+  target: AttemptState["toolCalls"],
+): {id: string; type: "function"; function: {name: string; arguments: string}}[] {
+  return [...target.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([index, call]) => ({
+      id: call.id || `call_${index}`,
+      type: "function" as const,
+      function: {name: call.name, arguments: call.arguments},
+    }))
+    .filter((call) => call.function.name.trim() !== "");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -269,6 +347,7 @@ function createResponseProcessor(
     const meta = extractChoiceMeta(parsed);
     if (meta.finishReason != null) state.finishReason = meta.finishReason;
     if (meta.hasReasoning) state.hasReasoning = true;
+    collectToolCalls(parsed, state.toolCalls);
     const content = extractChoiceContent(parsed);
     if (content) emit(content);
   };
@@ -290,11 +369,13 @@ function createResponseProcessor(
     const meta = extractChoiceMeta(parsed);
     if (meta.finishReason != null) state.finishReason = meta.finishReason;
     if (meta.hasReasoning) state.hasReasoning = true;
+    const hasToolCalls = collectToolCalls(parsed, state.toolCalls);
     const content = extractChoiceContent(parsed);
     if (content) {
       emit(content);
       return;
     }
+    if (hasToolCalls || state.toolCalls.size > 0) return;
     // Тело разобралось, но текста нет — сообщаем точную причину (T4, D-3).
     state.errorMessage = describeEmptyResponse(state.finishReason, state.hasReasoning);
   };
@@ -326,8 +407,8 @@ function createResponseProcessor(
         if (tail.startsWith("{")) handleWholeJson(tail);
         else processSseLine(tail, handlePayload);
       }
-      // Стрим без текста — та же пустая проблема, но с причиной (T4, D-3).
-      if (state.text === "" && state.errorMessage == null) {
+      // Стрим без текста и без tool_calls — та же пустая проблема (T4, D-3).
+      if (state.text === "" && state.toolCalls.size === 0 && state.errorMessage == null) {
         state.errorMessage = describeEmptyResponse(state.finishReason, state.hasReasoning);
       }
     },
@@ -435,6 +516,8 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
   const transport = opts.transport ?? getDefaultTransport();
   const streaming = opts.stream !== false && opts.model.capabilities.streaming;
   const jsonMode = opts.jsonMode === true && opts.model.capabilities.jsonMode;
+  const useTools =
+    opts.tools !== undefined && opts.tools.length > 0 && opts.model.capabilities.tools;
   const timeoutMs = opts.model.timeoutMs || opts.requestConfig.timeoutMs;
   const maxAttempts = 1 + Math.max(0, opts.requestConfig.retries);
 
@@ -449,6 +532,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
     attempts,
     streaming,
     jsonMode,
+    toolCalls: [],
   });
 
   try {
@@ -462,6 +546,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
         errorMessage: null,
         finishReason: null,
         hasReasoning: false,
+        toolCalls: new Map(),
       };
       const processor = createResponseProcessor(streaming, opts.onDelta, state);
 
@@ -470,7 +555,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
           runId,
           baseUrl: opts.model.baseUrl,
           apiKey: opts.model.apiKey,
-          body: buildChatBody(opts, streaming, jsonMode),
+          body: buildChatBody(opts, streaming, jsonMode, useTools),
           timeoutMs,
           onBytes: (bytes) => {
             if (runState.cancelled) return false;
@@ -482,6 +567,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
 
         if (runState.cancelled) return cancelledResult(state.text);
         processor.finish();
+        const toolCalls = finalizeToolCalls(state.toolCalls);
         if (state.errorMessage) {
           return {
             ok: false,
@@ -491,6 +577,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
             attempts,
             streaming,
             jsonMode,
+            toolCalls,
           };
         }
         return {
@@ -500,6 +587,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
           attempts,
           streaming,
           jsonMode,
+          toolCalls,
         };
       } catch (e) {
         if (runState.cancelled) return cancelledResult(state.text);
@@ -522,6 +610,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
           attempts,
           streaming,
           jsonMode,
+          toolCalls: finalizeToolCalls(state.toolCalls),
         };
       }
     }
@@ -534,6 +623,7 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
       attempts,
       streaming,
       jsonMode,
+      toolCalls: [],
     };
   } finally {
     activeRuns.delete(runId);

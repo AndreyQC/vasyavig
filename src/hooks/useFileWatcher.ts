@@ -6,6 +6,7 @@ import {useHarnessTasksStore} from "../store/harnessTasksStore";
 import {invalidateEntitiesIndex} from "../lib/entitiesIndex";
 import {invalidateRelationsIndex} from "../lib/entityRelations";
 import {resolveRoot} from "../lib/roots";
+import {defaultSearchIndex} from "../lib/agent/tools/deps";
 import {syncOpenTabsForPath} from "./syncTabsWithDisk";
 
 const DEBOUNCE_MS = 300;
@@ -40,6 +41,8 @@ export function useFileWatcher() {
         // открытые вкладки синхронизируются с диском (VSV-REQ-00012):
         // !dirty/preview перечитываются автоматически, dirty — конфликт
         syncOpenTabsForPath(path);
+        // индекс поиска (VSV-REQ-00018): точечно обновить затронутый файл
+        void defaultSearchIndex().handleFsChange(path);
         const root = resolveRoot(path, useFileStore.getState().roots);
         if (!root) return; // изменения вне корней не инициируют обновление деревьев
         if (timers.has(root.path)) clearTimeout(timers.get(root.path));

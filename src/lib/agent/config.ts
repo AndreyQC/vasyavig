@@ -85,6 +85,9 @@ export interface LlmModelConfig {
   userPromptTemplate?: string;
   verifySsl: boolean;
   sslCaBundle?: string;
+  /** Capabilities runtime-ассистента (VSV-REQ-00022: tools для чата). */
+  capabilities?: ModelCapabilities;
+  dataScope?: DataScope;
   headers: Record<string, string>;
 }
 
@@ -523,6 +526,20 @@ function parseDgtModel(id: string, value: unknown, providers: Record<string, Llm
   const systemPromptPath = readOptionalString(raw.system_prompt_path, `${path}.system_prompt_path`);
   const userPromptTemplate = readOptionalString(raw.user_prompt_template, `${path}.user_prompt_template`);
   const sslCaBundle = readOptionalString(raw.ssl_ca_bundle, `${path}.ssl_ca_bundle`);
+  let capabilities: ModelCapabilities | undefined;
+  if (raw.capabilities !== undefined && raw.capabilities !== null) {
+    const caps = readRecord(raw.capabilities, `${path}.capabilities`);
+    capabilities = {
+      streaming: readBoolean(caps.streaming, `${path}.capabilities.streaming`, true),
+      jsonMode: readBoolean(caps.json_mode, `${path}.capabilities.json_mode`, false),
+      tools: readBoolean(caps.tools, `${path}.capabilities.tools`, false),
+    };
+  }
+  const dataScope = readOptionalEnum(raw.data_scope, `${path}.data_scope`, [
+    "perimeter",
+    "local",
+    "external",
+  ] as const);
   return {
     label: readString(raw.label, `${path}.label`, id),
     ...(provider !== undefined && provider !== "" ? {provider} : {}),
@@ -543,6 +560,8 @@ function parseDgtModel(id: string, value: unknown, providers: Record<string, Llm
     ...(userPromptTemplate !== undefined ? {userPromptTemplate} : {}),
     verifySsl: readBoolean(raw.verify_ssl, `${path}.verify_ssl`, true),
     ...(sslCaBundle !== undefined ? {sslCaBundle} : {}),
+    ...(capabilities !== undefined ? {capabilities} : {}),
+    ...(dataScope !== undefined ? {dataScope} : {}),
     headers: readHeaderMap(raw.headers, `${path}.headers`),
   };
 }
@@ -807,6 +826,14 @@ function modelToRaw(model: LlmModelConfig): Record<string, unknown> {
   if (model.systemPromptPath !== undefined) raw.system_prompt_path = model.systemPromptPath;
   if (model.userPromptTemplate !== undefined) raw.user_prompt_template = model.userPromptTemplate;
   if (model.sslCaBundle !== undefined) raw.ssl_ca_bundle = model.sslCaBundle;
+  if (model.capabilities !== undefined) {
+    raw.capabilities = {
+      streaming: model.capabilities.streaming,
+      json_mode: model.capabilities.jsonMode,
+      tools: model.capabilities.tools,
+    };
+  }
+  if (model.dataScope !== undefined) raw.data_scope = model.dataScope;
   raw.headers = {...model.headers};
   return raw;
 }
@@ -923,8 +950,8 @@ export function resolveRuntimeModels(llm: LlmConfig): Record<string, RuntimeLlmM
       maxTokens: model.maxTokens ?? 4096,
       contextLimit: model.contextWindow ?? 32000,
       timeoutMs: 60000,
-      capabilities: {streaming: true, jsonMode: false, tools: false},
-      dataScope: "perimeter",
+      capabilities: model.capabilities ?? {streaming: true, jsonMode: false, tools: false},
+      dataScope: model.dataScope ?? "perimeter",
     };
   }
   return out;
@@ -952,6 +979,12 @@ export function runtimeModelToConfigModel(model: RuntimeLlmModel): LlmModelConfi
     apiKey: model.apiKey,
     external: false,
     verifySsl: true,
+    capabilities: {
+      streaming: model.capabilities.streaming,
+      jsonMode: model.capabilities.jsonMode,
+      tools: model.capabilities.tools,
+    },
+    dataScope: model.dataScope,
     headers: {},
   };
 }
