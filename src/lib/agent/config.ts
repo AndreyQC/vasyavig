@@ -136,6 +136,16 @@ export interface RuntimeLlmModel {
   timeoutMs: number;
   capabilities: ModelCapabilities;
   dataScope: DataScope;
+  /** Протокол API (model override → provider → openai_chat). */
+  apiFormat?: ApiFormat;
+  /** Явный override пути эндпоинта (api_path модели). */
+  apiPath?: string;
+  /** Вид авторизации; по умолчанию по формату (bearer / x-api-key). */
+  auth?: AuthKind;
+  /** anthropic-version для anthropic_messages (дефолт 2023-06-01). */
+  anthropicVersion?: string;
+  /** Доп. заголовки провайдера/модели (служебные, не секреты). */
+  headers?: Record<string, string>;
 }
 
 export interface LlmRequestConfig {
@@ -941,6 +951,10 @@ export function resolveRuntimeModels(llm: LlmConfig): Record<string, RuntimeLlmM
   const out: Record<string, RuntimeLlmModel> = {};
   for (const [id, model] of Object.entries(llm.models)) {
     const provider = model.provider ? llm.providers[model.provider] : undefined;
+    const apiFormat = model.apiFormat ?? provider?.apiFormat;
+    const auth = model.auth ?? provider?.auth;
+    const anthropicVersion = model.anthropicVersion ?? provider?.anthropicVersion;
+    const headers = {...(provider?.headers ?? {}), ...(model.headers ?? {})};
     out[id] = {
       label: model.label || id,
       baseUrl: model.baseUrl || provider?.baseUrl || "",
@@ -952,6 +966,11 @@ export function resolveRuntimeModels(llm: LlmConfig): Record<string, RuntimeLlmM
       timeoutMs: 60000,
       capabilities: model.capabilities ?? {streaming: true, jsonMode: false, tools: false},
       dataScope: model.dataScope ?? "perimeter",
+      ...(apiFormat !== undefined ? {apiFormat} : {}),
+      ...(model.apiPath !== undefined ? {apiPath: model.apiPath} : {}),
+      ...(auth !== undefined ? {auth} : {}),
+      ...(anthropicVersion !== undefined ? {anthropicVersion} : {}),
+      ...(Object.keys(headers).length > 0 ? {headers} : {}),
     };
   }
   return out;
@@ -985,7 +1004,11 @@ export function runtimeModelToConfigModel(model: RuntimeLlmModel): LlmModelConfi
       tools: model.capabilities.tools,
     },
     dataScope: model.dataScope,
-    headers: {},
+    ...(model.apiFormat !== undefined ? {apiFormat: model.apiFormat} : {}),
+    ...(model.apiPath !== undefined ? {apiPath: model.apiPath} : {}),
+    ...(model.auth !== undefined ? {auth: model.auth} : {}),
+    ...(model.anthropicVersion !== undefined ? {anthropicVersion: model.anthropicVersion} : {}),
+    headers: {...(model.headers ?? {})},
   };
 }
 

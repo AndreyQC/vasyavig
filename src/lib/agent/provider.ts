@@ -1,4 +1,4 @@
-import type {LlmRequestConfig, RuntimeLlmModel} from "./config";
+import type {ApiFormat, AuthKind, LlmRequestConfig, RuntimeLlmModel} from "./config";
 
 /**
  * OpenAI-совместимый провайдер (Phase 8.1).
@@ -51,6 +51,16 @@ export interface ChatTransportRequest {
   apiKey: string;
   body: unknown;
   timeoutMs: number;
+  /** Протокол API; по умолчанию openai_chat (обратная совместимость). */
+  format?: ApiFormat;
+  /** Явный override пути эндпоинта (api_path). */
+  apiPath?: string;
+  /** Вид авторизации; по умолчанию по формату. */
+  auth?: AuthKind;
+  /** anthropic-version для anthropic_messages. */
+  anthropicVersion?: string;
+  /** Доп. заголовки провайдера/модели (значения может быть crypto-токенами). */
+  headers?: Record<string, string>;
   /** Вернуть false — транспорт прекращает чтение (отмена). */
   onBytes: (bytes: Uint8Array) => boolean;
   isCancelled: () => boolean;
@@ -164,6 +174,113 @@ export function buildChatBody(
     body.tool_choice = "auto";
   }
   return body;
+}
+
+/** Аргументы tool_call (JSON-строка OpenAI) → объект для Anthropic `input`. */
+function parseToolArguments(raw: string): Record<string, unknown> {
+  if (raw.trim() === "") return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isRecord(parsed) && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Тело запроса Anthropic Messages: system отдельным параметром,
+ * assistant tool_calls → блоки tool_use, role=tool → tool_result в
+ * user-сообщении, tools → input_schema, temperature клампится 0..1.
+ */
+export function buildAnthropicBody(
+  opts: Pick<ChatOptions, "model" | "messages" | "maxTokens" | "temperature" | "tools">,
+  streaming: boolean,
+  useTools = false,
+): Record<string, unknown> {
+  const systemParts: string[] = [];
+  const messages: Array<{role: "user" | "assistant"; content: unknown}> = [];
+  const pendingToolBlocks: Array<Record<string, unknown>> = [];
+  const flushToolBlocks = () => {
+    if (pendingToolBlocks.length === 0) return;
+    messages.push({role: "user", content: pendingToolBlocks.splice(0)});
+  };
+
+  for (const message of opts.messages) {
+    if (message.role === "system") {
+      if (message.content !== "") systemParts.push(message.content);
+      continue;
+    }
+    if (message.role === "tool") {
+      pendingToolBlocks.push({
+        type: "tool_result",
+        tool_use_id: message.tool_call_id ?? "",
+        content: message.content,
+      });
+      continue;
+    }
+    if (message.role === "assistant") {
+      flushToolBlocks();
+      const blocks: Array<Record<string, unknown>> = [];
+      if (message.content !== "") blocks.push({type: "text", text: message.content});
+      for (const call of message.tool_calls ?? []) {
+        blocks.push({
+          type: "tool_use",
+          id: call.id,
+          name: call.function.name,
+          input: parseToolArguments(call.function.arguments),
+        });
+      }
+      if (blocks.length > 0) messages.push({role: "assistant", content: blocks});
+      continue;
+    }
+    flushToolBlocks();
+    if (message.content !== "") {
+      messages.push({role: "user", content: [{type: "text", text: message.content}]});
+    }
+  }
+  flushToolBlocks();
+
+  const body: Record<string, unknown> = {
+    model: opts.model.model,
+    max_tokens: opts.maxTokens ?? opts.model.maxTokens ?? 4096,
+    messages,
+    stream: streaming,
+  };
+  if (systemParts.length > 0) body.system = systemParts.join("\n\n");
+  const temperature = opts.temperature ?? opts.model.temperature;
+  if (typeof temperature === "number" && Number.isFinite(temperature)) {
+    body.temperature = Math.min(1, Math.max(0, temperature));
+  }
+  if (useTools && opts.tools && opts.tools.length > 0) {
+    body.tools = opts.tools.map((tool) => ({
+      name: tool.function.name,
+      ...(tool.function.description !== undefined ? {description: tool.function.description} : {}),
+      input_schema: tool.function.parameters,
+    }));
+    body.tool_choice = {type: "auto"};
+  }
+  return body;
+}
+
+/** Формат API модели (дефолт — openai_chat, как у прежних моделей). */
+export function resolveApiFormat(model: RuntimeLlmModel): ApiFormat {
+  return model.apiFormat ?? "openai_chat";
+}
+
+function mapAnthropicStopReason(reason: string): string {
+  switch (reason) {
+    case "max_tokens":
+      return "length";
+    case "tool_use":
+      return "tool_calls";
+    case "end_turn":
+    case "stop_sequence":
+      return "stop";
+    case "refusal":
+      return "content_filter";
+    default:
+      return reason;
+  }
 }
 
 interface AttemptState {
@@ -315,10 +432,12 @@ function createResponseProcessor(
   streaming: boolean,
   onDelta: ((delta: string) => void) | undefined,
   state: AttemptState,
+  format: ApiFormat = "openai_chat",
 ) {
   const decoder = new TextDecoder();
   let buffer = "";
   let raw = "";
+  const anthropic = format === "anthropic_messages";
 
   const emit = (text: string) => {
     if (!text) return;
@@ -327,7 +446,7 @@ function createResponseProcessor(
     onDelta?.(text);
   };
 
-  const handlePayload = (payload: string) => {
+  const handleOpenAiPayload = (payload: string) => {
     if (payload === "[DONE]") {
       state.done = true;
       return;
@@ -352,7 +471,7 @@ function createResponseProcessor(
     if (content) emit(content);
   };
 
-  const handleWholeJson = (text: string) => {
+  const handleOpenAiWholeJson = (text: string) => {
     if (text.trim() === "") return;
     let parsed: unknown;
     try {
@@ -378,6 +497,127 @@ function createResponseProcessor(
     if (hasToolCalls || state.toolCalls.size > 0) return;
     // Тело разобралось, но текста нет — сообщаем точную причину (T4, D-3).
     state.errorMessage = describeEmptyResponse(state.finishReason, state.hasReasoning);
+  };
+
+  const handleAnthropicPayload = (parsed: unknown) => {
+    if (!isRecord(parsed)) return;
+    const error = extractErrorMessage(parsed);
+    if (error) {
+      state.errorMessage = error;
+      return;
+    }
+    const type = asString(parsed.type);
+    if (type === "content_block_start") {
+      const index = typeof parsed.index === "number" ? parsed.index : 0;
+      const block = isRecord(parsed.content_block) ? parsed.content_block : null;
+      if (!block) return;
+      if (block.type === "tool_use") {
+        state.toolCalls.set(index, {
+          id: asString(block.id) ?? "",
+          name: asString(block.name) ?? "",
+          arguments: "",
+        });
+      } else if (block.type === "text") {
+        const text = asString(block.text);
+        if (text) emit(text);
+      } else if (block.type === "thinking") {
+        state.hasReasoning = true;
+      }
+      return;
+    }
+    if (type === "content_block_delta") {
+      const index = typeof parsed.index === "number" ? parsed.index : 0;
+      const delta = isRecord(parsed.delta) ? parsed.delta : null;
+      if (!delta) return;
+      if (delta.type === "text_delta") {
+        const text = asString(delta.text);
+        if (text) emit(text);
+      } else if (delta.type === "input_json_delta") {
+        const partial = asString(delta.partial_json) ?? "";
+        const current = state.toolCalls.get(index);
+        if (current) current.arguments += partial;
+        else state.toolCalls.set(index, {id: "", name: "", arguments: partial});
+      } else if (delta.type === "thinking_delta") {
+        state.hasReasoning = true;
+      }
+      return;
+    }
+    if (type === "message_delta") {
+      const delta = isRecord(parsed.delta) ? parsed.delta : null;
+      const stopReason = asString(delta?.stop_reason);
+      if (stopReason) state.finishReason = mapAnthropicStopReason(stopReason);
+      return;
+    }
+    if (type === "message_stop") {
+      state.done = true;
+    }
+  };
+
+  const handleAnthropicWholeJson = (parsed: unknown) => {
+    if (!isRecord(parsed)) {
+      state.errorMessage = "Ответ модели не является JSON";
+      return;
+    }
+    const error = extractErrorMessage(parsed);
+    if (error) {
+      state.errorMessage = error;
+      return;
+    }
+    const content = parsed.content;
+    if (!Array.isArray(content)) {
+      state.errorMessage = "Ответ модели: в ответе нет content[]";
+      return;
+    }
+    content.forEach((block, index) => {
+      if (!isRecord(block)) return;
+      if (block.type === "text") {
+        const text = asString(block.text);
+        if (text) emit(text);
+      } else if (block.type === "tool_use") {
+        state.toolCalls.set(index, {
+          id: asString(block.id) ?? "",
+          name: asString(block.name) ?? "",
+          arguments: JSON.stringify(isRecord(block.input) ? block.input : {}),
+        });
+      } else if (block.type === "thinking") {
+        state.hasReasoning = true;
+      }
+    });
+    const stopReason = asString(parsed.stop_reason);
+    if (stopReason) state.finishReason = mapAnthropicStopReason(stopReason);
+    if (state.text === "" && state.toolCalls.size === 0) {
+      state.errorMessage = describeEmptyResponse(state.finishReason, state.hasReasoning);
+    }
+  };
+
+  const handlePayload = (payload: string) => {
+    if (!anthropic) {
+      handleOpenAiPayload(payload);
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    handleAnthropicPayload(parsed);
+  };
+
+  const handleWholeJson = (text: string) => {
+    if (!anthropic) {
+      handleOpenAiWholeJson(text);
+      return;
+    }
+    if (text.trim() === "") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      state.errorMessage = "Ответ модели не является JSON";
+      return;
+    }
+    handleAnthropicWholeJson(parsed);
   };
 
   return {
@@ -478,6 +718,11 @@ export function createTauriTransport(): ChatTransport {
           apiKey: req.apiKey,
           body: req.body,
           timeoutMs: req.timeoutMs,
+          apiFormat: req.format ?? "openai_chat",
+          apiPath: req.apiPath ?? null,
+          auth: req.auth ?? null,
+          anthropicVersion: req.anthropicVersion ?? null,
+          headers: req.headers ?? null,
           onEvent: channel,
         });
         await awaitChannelEnd(endSeen);
@@ -514,8 +759,10 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
   activeRuns.set(runId, runState);
 
   const transport = opts.transport ?? getDefaultTransport();
+  const format = resolveApiFormat(opts.model);
   const streaming = opts.stream !== false && opts.model.capabilities.streaming;
-  const jsonMode = opts.jsonMode === true && opts.model.capabilities.jsonMode;
+  const jsonMode =
+    format === "openai_chat" && opts.jsonMode === true && opts.model.capabilities.jsonMode;
   const useTools =
     opts.tools !== undefined && opts.tools.length > 0 && opts.model.capabilities.tools;
   const timeoutMs = opts.model.timeoutMs || opts.requestConfig.timeoutMs;
@@ -523,6 +770,19 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
 
   let attempts = 0;
   let lastError = "";
+
+  if (format === "openai_responses") {
+    return {
+      ok: false,
+      text: "",
+      error: "Формат API openai_responses пока не поддерживается vasyavig",
+      cancelled: false,
+      attempts: 0,
+      streaming,
+      jsonMode: false,
+      toolCalls: [],
+    };
+  }
 
   const cancelledResult = (text: string): ChatResult => ({
     ok: false,
@@ -548,15 +808,27 @@ export async function runChat(opts: ChatOptions): Promise<ChatResult> {
         hasReasoning: false,
         toolCalls: new Map(),
       };
-      const processor = createResponseProcessor(streaming, opts.onDelta, state);
+      const processor = createResponseProcessor(streaming, opts.onDelta, state, format);
 
       try {
         await transport.send({
           runId,
           baseUrl: opts.model.baseUrl,
           apiKey: opts.model.apiKey,
-          body: buildChatBody(opts, streaming, jsonMode, useTools),
+          body:
+            format === "anthropic_messages"
+              ? buildAnthropicBody(opts, streaming, useTools)
+              : buildChatBody(opts, streaming, jsonMode, useTools),
           timeoutMs,
+          format,
+          ...(opts.model.apiPath !== undefined ? {apiPath: opts.model.apiPath} : {}),
+          ...(opts.model.auth !== undefined ? {auth: opts.model.auth} : {}),
+          ...(opts.model.anthropicVersion !== undefined
+            ? {anthropicVersion: opts.model.anthropicVersion}
+            : {}),
+          ...(opts.model.headers !== undefined && Object.keys(opts.model.headers).length > 0
+            ? {headers: opts.model.headers}
+            : {}),
           onBytes: (bytes) => {
             if (runState.cancelled) return false;
             processor.push(bytes);

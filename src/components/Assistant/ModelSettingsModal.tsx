@@ -24,6 +24,8 @@ import {
   llmRuntimeRequest,
   parseCryptoToken,
   validateModelConfig,
+  type ApiFormat,
+  type AuthKind,
   type DataScope,
   type RuntimeLlmModel,
 } from "../../lib/agent/config";
@@ -54,6 +56,12 @@ interface Draft {
   jsonMode: boolean;
   tools: boolean;
   dataScope: DataScope;
+  /** Поля DGT-схемы, не редактируемые в форме, — сохраняются как есть. */
+  apiFormat?: ApiFormat;
+  apiPath?: string;
+  auth?: AuthKind;
+  anthropicVersion?: string;
+  headers?: Record<string, string>;
 }
 
 type Busy = null | "save" | "delete" | "check" | "encrypt" | "generate";
@@ -79,6 +87,11 @@ function draftFromModel(id: string, model: RuntimeLlmModel): Draft {
     jsonMode: model.capabilities.jsonMode,
     tools: model.capabilities.tools,
     dataScope: model.dataScope,
+    ...(model.apiFormat !== undefined ? {apiFormat: model.apiFormat} : {}),
+    ...(model.apiPath !== undefined ? {apiPath: model.apiPath} : {}),
+    ...(model.auth !== undefined ? {auth: model.auth} : {}),
+    ...(model.anthropicVersion !== undefined ? {anthropicVersion: model.anthropicVersion} : {}),
+    ...(model.headers !== undefined ? {headers: {...model.headers}} : {}),
   };
 }
 
@@ -126,6 +139,11 @@ function draftToModel(draft: Draft): RuntimeLlmModel {
       tools: draft.tools,
     },
     dataScope: draft.dataScope,
+    ...(draft.apiFormat !== undefined ? {apiFormat: draft.apiFormat} : {}),
+    ...(draft.apiPath !== undefined ? {apiPath: draft.apiPath} : {}),
+    ...(draft.auth !== undefined ? {auth: draft.auth} : {}),
+    ...(draft.anthropicVersion !== undefined ? {anthropicVersion: draft.anthropicVersion} : {}),
+    ...(draft.headers !== undefined ? {headers: {...draft.headers}} : {}),
   };
 }
 
