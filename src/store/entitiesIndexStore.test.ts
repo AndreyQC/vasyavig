@@ -87,6 +87,7 @@ function openTab(path: string, content: string): void {
     dirty: false,
     mode: "wysiwyg",
     preview: false,
+    pinned: false,
   };
   useEditorStore.setState({tabs: [tab]});
 }

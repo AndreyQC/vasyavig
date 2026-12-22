@@ -21,11 +21,28 @@ pub async fn stream_chat(
     api_key: String,
     body: serde_json::Value,
     timeout_ms: Option<u64>,
+    api_format: Option<String>,
+    api_path: Option<String>,
+    auth: Option<String>,
+    anthropic_version: Option<String>,
+    headers: Option<std::collections::HashMap<String, String>>,
     on_event: Channel<StreamChunk>,
 ) -> Result<(), String> {
     let service = state.inner().clone();
     service
-        .stream_chat(run_id, base_url, api_key, body, timeout_ms, on_event)
+        .stream_chat(
+            run_id,
+            base_url,
+            api_key,
+            body,
+            timeout_ms,
+            api_format,
+            api_path,
+            auth,
+            anthropic_version,
+            headers,
+            on_event,
+        )
         .await
 }
 

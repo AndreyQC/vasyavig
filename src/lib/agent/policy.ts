@@ -160,6 +160,19 @@ function readOpaqueId(obj: Record<string, unknown>, key: string, kind: "doc" | "
 
 const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{4,26}$/;
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function readOptionalDate(obj: Record<string, unknown>, key: string): string | undefined {
+  const value = optionalString(obj, key, {max: 10});
+  if (value === undefined) return undefined;
+  if (!DATE_RE.test(value)) fail("invalid_argument", `${key}: ожидается дата YYYY-MM-DD`);
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    fail("invalid_argument", `${key}: некорректная дата`);
+  }
+  return value;
+}
+
 function readUlid(obj: Record<string, unknown>, key: string): string {
   const value = obj[key];
   if (value === undefined || value === null) fail("missing_argument", `${key}: обязательный аргумент`);
@@ -266,15 +279,35 @@ export function parseToolArgs(
       return {ulid: readUlid(obj, "ulid")};
 
     case "search_documents": {
-      const query = requiredString(obj, "query", {max: limits.maxQueryChars}).trim();
-      if (query === "") fail("invalid_argument", "query: пустая строка");
+      const query = optionalString(obj, "query", {max: limits.maxQueryChars});
       const rootId = obj.rootId === undefined ? undefined : readOpaqueId(obj, "rootId", "root");
       const limit = readInteger(obj, "limit", {
         min: 1,
         max: limits.maxSearchResults,
         fallback: 10,
       });
-      return {query, ...(rootId ? {rootId} : {}), limit};
+      const type = optionalString(obj, "type", {max: 100});
+      const status = optionalString(obj, "status", {max: 100});
+      const dateFrom = readOptionalDate(obj, "dateFrom");
+      const dateTo = readOptionalDate(obj, "dateTo");
+      const project = optionalString(obj, "project", {max: 200});
+      const domain = optionalString(obj, "domain", {max: 200});
+      const assignee = optionalString(obj, "assignee", {max: 200});
+      const ulid = obj.ulid === undefined || obj.ulid === null ? undefined : readUlid(obj, "ulid");
+      if (dateFrom && dateTo && dateFrom > dateTo) {
+        fail("invalid_argument", "dateFrom: больше dateTo");
+      }
+      const filters = {type, status, dateFrom, dateTo, project, domain, assignee, ulid};
+      const hasFilter = Object.values(filters).some((value) => value !== undefined);
+      if (query === undefined && !hasFilter) {
+        fail("invalid_argument", "query: нужен текст запроса или хотя бы один фильтр");
+      }
+      return {
+        ...(query !== undefined ? {query} : {}),
+        ...(rootId ? {rootId} : {}),
+        limit,
+        ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== undefined)),
+      };
     }
 
     case "list_tasks": {

@@ -59,21 +59,35 @@ describe("uiStore.pendingCreateKind (план 20261028_004, D3)", () => {
   });
 });
 
-describe("uiStore.treeView / chronoExpandedDate (VSV-REQ-00001/00004)", () => {
-  it("вид по умолчанию — файлы", () => {
+describe("uiStore.treeView / chronoSession (VSV-REQ-00001/00004/00015)", () => {
+  it("вид по умолчанию — файлы, сессия хронографа пустая", () => {
     expect(useUiStore.getState().treeView).toBe("files");
-    expect(useUiStore.getState().chronoExpandedDate).toBeNull();
+    expect(useUiStore.getState().chronoSession).toEqual({});
   });
 
-  it("смена вида запоминается, смена вида сбрасывает раскрытую дату", () => {
-    useUiStore.getState().setChronoExpandedDate("2026-12-10");
-    useUiStore.getState().setTreeView("chrono");
+  it("смена вида не сбрасывает сессионное состояние хронографа", () => {
+    const s = useUiStore.getState();
+    s.setChronoSession("/repo", () => ({
+      expandedDates: ["2026-12-10"],
+      openTypes: {"2026-12-10": "plan"},
+      monthOverrides: {},
+    }));
+    s.setTreeView("chrono");
     expect(useUiStore.getState().treeView).toBe("chrono");
-    expect(useUiStore.getState().chronoExpandedDate).toBeNull();
-    useUiStore.getState().setChronoExpandedDate("2026-12-10");
-    useUiStore.getState().setTreeView("files");
-    expect(useUiStore.getState().chronoExpandedDate).toBeNull();
+    expect(useUiStore.getState().chronoSession["/repo"]?.expandedDates).toEqual(["2026-12-10"]);
+    s.setTreeView("files");
+    expect(useUiStore.getState().chronoSession["/repo"]?.expandedDates).toEqual(["2026-12-10"]);
   });
+
+  it("сессия хронографа разделена по корням", () => {
+    const s = useUiStore.getState();
+    s.setChronoSession("/a", (prev) => ({...prev, expandedDates: ["2026-12-10"]}));
+    s.setChronoSession("/b", (prev) => ({...prev, expandedDates: ["2026-11-20"]}));
+    const sessions = useUiStore.getState().chronoSession;
+    expect(sessions["/a"].expandedDates).toEqual(["2026-12-10"]);
+    expect(sessions["/b"].expandedDates).toEqual(["2026-11-20"]);
+  });
+
 });
 
 describe("uiStore.quickOpenOpen / cursorPos (план 20261028_004, D5/D7)", () => {

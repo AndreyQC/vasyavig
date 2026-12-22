@@ -1,5 +1,6 @@
 import {create} from "zustand";
 import {persist} from "zustand/middleware";
+import type {ChronoDocType} from "../lib/chronoTree";
 
 export type ThemeMode = "light" | "dark" | "system";
 export type UiLang = "ru" | "en";
@@ -16,6 +17,23 @@ export type SidebarMode = "tree" | "tasks" | "registry";
  * в persist не попадает, как `sidebarMode`.
  */
 export type TreeView = "files" | "chrono" | "docs";
+
+/**
+ * Сессионное состояние хронографа одного корня (VSV-REQ-00015): несколько
+ * раскрытых дат, раскрытые типы внутри дат и переопределения месяцев.
+ * Живёт в памяти до перезапуска, в localStorage не попадает.
+ */
+export interface ChronoSession {
+  expandedDates: string[];
+  openTypes: Record<string, ChronoDocType>;
+  monthOverrides: Record<string, boolean>;
+}
+
+export const EMPTY_CHRONO_SESSION: ChronoSession = {
+  expandedDates: [],
+  openTypes: {},
+  monthOverrides: {},
+};
 
 /**
  * Что показано в главной панели: документ активной вкладки или панель графа
@@ -79,8 +97,8 @@ interface UiState {
   sidebarMode: SidebarMode;
   /** Вид в режиме tree: файлы / хронограф / docs (VSV-REQ-00001, R1). */
   treeView: TreeView;
-  /** Раскрытая в хронографе дата (`YYYY-MM-DD`), одна — аккордеон (R5). */
-  chronoExpandedDate: string | null;
+  /** Сессионное состояние хронографа по корням (VSV-REQ-00015). */
+  chronoSession: Record<string, ChronoSession>;
   /** Открыта ли вкладка «Граф» в главной панели. */
   graphTabOpen: boolean;
   /** Какая вкладка главной панели активна. */
@@ -104,9 +122,12 @@ interface UiState {
 
   setTheme: (theme: ThemeMode) => void;
   setSidebarMode: (mode: SidebarMode) => void;
-  /** Переключение вида tree; смена вида закрывает раскрытую дату хронографа. */
+  /** Переключение вида tree; сессионное состояние хронографа не сбрасывается. */
   setTreeView: (view: TreeView) => void;
-  setChronoExpandedDate: (date: string | null) => void;
+  setChronoSession: (
+    repoRoot: string,
+    updater: (session: ChronoSession) => ChronoSession,
+  ) => void;
   /** Открыть вкладку «Граф» и показать её. */
   openGraphTab: () => void;
   /** Закрыть вкладку «Граф» (главная панель возвращается к документу). */
@@ -155,7 +176,7 @@ export const useUiStore = create<UiState>()(
       pendingMermaidEdit: null,
       sidebarMode: "tree",
       treeView: "files",
-      chronoExpandedDate: null,
+      chronoSession: {},
       graphTabOpen: false,
       mainPane: "doc",
       quickOpenOpen: false,
@@ -165,8 +186,14 @@ export const useUiStore = create<UiState>()(
 
       setTheme: (theme) => set({theme}),
       setSidebarMode: (mode) => set({sidebarMode: mode}),
-      setTreeView: (view) => set({treeView: view, chronoExpandedDate: null}),
-      setChronoExpandedDate: (date) => set({chronoExpandedDate: date}),
+      setTreeView: (view) => set({treeView: view}),
+      setChronoSession: (repoRoot, updater) =>
+        set((s) => ({
+          chronoSession: {
+            ...s.chronoSession,
+            [repoRoot]: updater(s.chronoSession[repoRoot] ?? EMPTY_CHRONO_SESSION),
+          },
+        })),
       openGraphTab: () => set({graphTabOpen: true, mainPane: "graph"}),
       closeGraphTab: () => set({graphTabOpen: false, mainPane: "doc"}),
       setMainPane: (pane) => set({mainPane: pane}),

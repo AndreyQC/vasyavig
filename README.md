@@ -61,6 +61,13 @@ npx tsc --noEmit      # проверка типов
 файл. Шаблон со схемой и встроенными дефолтами — `config.example.vasyavig.yaml`.
 Секреты в конфиге — только `crypto__<ENV_VAR>__<fernet>`.
 
+Протокол LLM задаётся `api_format` у провайдера или модели: `openai_chat`
+(дефолт), `anthropic_messages` (endpoint `/messages`, `x-api-key`,
+`anthropic-version`, контент-блоки) и `openai_responses` (в ассистенте пока не
+поддерживается). `api_path`, `auth` и кастомные `headers` провайдера/модели
+доходят до HTTP-запроса; для чата с агентом включите
+`capabilities.tools: true` у модели.
+
 ## Документация
 
 Технические детали, архитектура и история решений:

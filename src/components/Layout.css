@@ -40,11 +40,21 @@
   overflow: hidden;
 }
 
-/* Панель ассистента справа (Phase 8.1): четвёртая колонка, свой скролл. */
+/* Панель ассистента справа (Phase 8.1): колонка с ресайз-разделителем, свой скролл. */
 .layout--assistant {
   grid-template-areas:
-    "sidebar divider main assistant"
-    "statusbar statusbar statusbar statusbar";
+    "sidebar divider main assistant-divider assistant"
+    "statusbar statusbar statusbar statusbar statusbar";
+}
+
+.layout__assistant-divider {
+  grid-area: assistant-divider;
+  cursor: col-resize;
+  background: var(--g-color-line-generic);
+}
+
+.layout__assistant-divider:hover {
+  background: var(--g-color-line-brand);
 }
 
 .layout__assistant {

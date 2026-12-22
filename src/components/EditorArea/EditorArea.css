@@ -1035,6 +1035,13 @@
   font-size: var(--g-text-body-3-font-size);
 }
 
+/* Значок закреплённой вкладки (VSV-REQ-00016) */
+.editor-tabs__pin {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--g-color-text-secondary);
+}
+
 /* Значок harness-репозитория на вкладке файла (план 20261027_005, D10) */
 .editor-tabs__harness {
   display: flex;

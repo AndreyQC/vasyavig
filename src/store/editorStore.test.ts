@@ -521,3 +521,35 @@ describe("editorStore: позиции прокрутки вкладок (VSV-REQ
     expect(getScrollPosition("/b.md", "wysiwyg")).toEqual({top: 33, left: 0});
   });
 });
+
+describe("editorStore: закрепление вкладок (VSV-REQ-00016)", () => {
+  it("новая вкладка не закреплена; toggleTabPin переключает флаг", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    expect(useEditorStore.getState().tabs[0].pinned).toBe(false);
+    st.toggleTabPin("/a.md");
+    expect(useEditorStore.getState().tabs[0].pinned).toBe(true);
+    st.toggleTabPin("/a.md");
+    expect(useEditorStore.getState().tabs[0].pinned).toBe(false);
+  });
+
+  it("закрепление preview-вкладки делает её постоянной", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"}, {preview: true});
+    st.toggleTabPin("/a.md");
+    const tab = useEditorStore.getState().tabs[0];
+    expect(tab.pinned).toBe(true);
+    expect(tab.preview).toBe(false);
+    // следующая preview-вкладка не замещает закреплённую
+    st.openTab({path: "/b.md", kind: "markdown", content: "B"}, {preview: true});
+    expect(useEditorStore.getState().tabs.map((t) => t.path)).toEqual(["/a.md", "/b.md"]);
+  });
+
+  it("закреплённая вкладка закрывается явно (closeTab)", () => {
+    const st = useEditorStore.getState();
+    st.openTab({path: "/a.md", kind: "markdown", content: "A"});
+    st.toggleTabPin("/a.md");
+    st.closeTab("/a.md");
+    expect(useEditorStore.getState().tabs).toHaveLength(0);
+  });
+});

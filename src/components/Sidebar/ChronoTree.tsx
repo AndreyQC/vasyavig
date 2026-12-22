@@ -1,17 +1,24 @@
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useEffect, useMemo, useRef} from "react";
 import {Icon, Loader, Text} from "@gravity-ui/uikit";
-import {ChevronDown, ChevronRight, FileText} from "@gravity-ui/icons";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronsCollapseVerticalToLine,
+  FileText,
+} from "@gravity-ui/icons";
 import {useTranslation} from "react-i18next";
 import {useFileStore} from "../../store/fileStore";
-import {useUiStore} from "../../store/uiStore";
+import {EMPTY_CHRONO_SESSION, useUiStore} from "../../store/uiStore";
 import {useChronoData} from "../../hooks/useChronoData";
 import {normalizePath} from "../../lib/roots";
 import {normalizeJoin} from "../../lib/utils";
 import {
+  collapseChronoDaysInMonth,
   formatMonthParts,
   groupByMonth,
   isMonthExpanded,
   localTodayIso,
+  toggleChronoDate,
   toggleChronoMonthState,
   type ChronoDocType,
   type ChronoFile,
@@ -35,19 +42,24 @@ function formatWeekday(date: string, locale: string): string {
  * пропусков, аккордеон «дата → тип → файл», автоскролл к самой новой дате.
  * Клик по файлу открывает его тем же путём, что дерево (`fileStore.openFile`).
  *
+ * Раскрытых дат может быть несколько одновременно (VSV-REQ-00015); состояние
+ * (даты, типы, месяцы) хранится в сессионном uiStore по корню и не сбрасывается
+ * при переключении вида/перемонтировании, но не переживает перезапуск.
+ *
  * Месяцы: текущий (самый новый в данных) раскрыт, прошедшие свёрнуты в
- * карточку с шевроном и раскрываются по клику; сегодняшний день подсвечен.
+ * карточку с шевроном и раскрываются по клику; в заголовке месяца — кнопка
+ * «Свернуть все дни» (только даты этого месяца); сегодняшний день подсвечен.
  */
 export function ChronoTree({repoRoot}: Props) {
   const {t, i18n} = useTranslation();
   const tree = useFileStore((s) => s.trees[repoRoot]);
   const openFile = useFileStore((s) => s.openFile);
   const activeFilePath = useFileStore((s) => s.activeFilePath);
-  const expandedDate = useUiStore((s) => s.chronoExpandedDate);
-  const setChronoExpandedDate = useUiStore((s) => s.setChronoExpandedDate);
+  const chronoSession = useUiStore((s) => s.chronoSession[repoRoot]) ?? EMPTY_CHRONO_SESSION;
+  const setChronoSession = useUiStore((s) => s.setChronoSession);
   const {segments, loading, error, requestDate} = useChronoData(repoRoot, tree);
-  const [openType, setOpenType] = useState<ChronoDocType | null>(null);
-  const [monthOverrides, setMonthOverrides] = useState<Record<string, boolean>>({});
+  const {expandedDates, openTypes, monthOverrides} = chronoSession;
+  const expandedDateSet = useMemo(() => new Set(expandedDates), [expandedDates]);
   const newestRef = useRef<HTMLDivElement>(null);
   const didAutoScroll = useRef(false);
 
@@ -63,21 +75,10 @@ export function ChronoTree({repoRoot}: Props) {
     return first?.kind === "day" ? first.day.date : null;
   }, [segments]);
 
-  // аккордеон дат: при смене даты тип-«гармошка» закрывается
+  // ленивая догрузка файлов задач всех раскрытых дат
   useEffect(() => {
-    setOpenType(null);
-  }, [expandedDate]);
-
-  // R5: раскрытие не запоминается между сессиями и закрывается при смене
-  // корня/вида (компонент монтируется заново)
-  useEffect(() => {
-    setChronoExpandedDate(null);
-  }, [setChronoExpandedDate]);
-
-  // ленивая догрузка файлов задач раскрытой даты
-  useEffect(() => {
-    if (expandedDate) requestDate(expandedDate);
-  }, [expandedDate, requestDate]);
+    for (const date of expandedDates) requestDate(date);
+  }, [expandedDates, requestDate]);
 
   // автоскролл к последней (самой новой) активной дате — один раз на монтирование
   useEffect(() => {
@@ -91,14 +92,40 @@ export function ChronoTree({repoRoot}: Props) {
   };
 
   const toggleMonth = (month: string) => {
-    const next = toggleChronoMonthState(
-      {overrides: monthOverrides, expandedDate},
-      month,
-      newestMonth,
-    );
-    setMonthOverrides(next.overrides);
-    // сворачиваем месяц — прячем раскрытую дату, чтобы она не осталась «в воздухе»
-    if (next.expandedDate !== expandedDate) setChronoExpandedDate(next.expandedDate);
+    setChronoSession(repoRoot, (state) => {
+      const next = toggleChronoMonthState(
+        {overrides: state.monthOverrides, expandedDates: state.expandedDates},
+        month,
+        newestMonth,
+      );
+      return {...state, monthOverrides: next.overrides, expandedDates: next.expandedDates};
+    });
+  };
+
+  const collapseDaysInMonth = (month: string) => {
+    setChronoSession(repoRoot, (state) => ({
+      ...state,
+      expandedDates: collapseChronoDaysInMonth(state.expandedDates, month),
+    }));
+  };
+
+  const toggleDate = (date: string) => {
+    setChronoSession(repoRoot, (state) => ({
+      ...state,
+      expandedDates: toggleChronoDate(state.expandedDates, date),
+    }));
+  };
+
+  const toggleType = (date: string, type: ChronoDocType) => {
+    setChronoSession(repoRoot, (state) => {
+      const openTypesNext = {...state.openTypes};
+      if (openTypesNext[date] === type) {
+        delete openTypesNext[date];
+      } else {
+        openTypesNext[date] = type;
+      }
+      return {...state, openTypes: openTypesNext};
+    });
   };
 
   if (loading && segments.length === 0) {
@@ -133,26 +160,39 @@ export function ChronoTree({repoRoot}: Props) {
       {monthGroups.map((group) => {
         const isMonthOpen = isMonthExpanded(group.month, newestMonth, monthOverrides);
         const {month, year} = formatMonthParts(group.month, locale);
+        const hasOpenDays = expandedDates.some((date) => date.startsWith(`${group.month}-`));
         return (
           <section
             className={`chrono-tree__month-section${isMonthOpen ? "" : " chrono-tree__month-section--collapsed"}`}
             key={group.month}
           >
-            <button
-              type="button"
-              className="chrono-tree__month"
-              aria-expanded={isMonthOpen}
-              title={t(isMonthOpen ? "chrono.collapseMonth" : "chrono.expandMonth", {month})}
-              onClick={() => toggleMonth(group.month)}
-            >
-              <span className="chrono-tree__month-name">{month}</span>
-              <span className="chrono-tree__month-year">{year}</span>
-              <Icon
-                data={isMonthOpen ? ChevronDown : ChevronRight}
-                size={14}
-                className="chrono-tree__month-chevron"
-              />
-            </button>
+            <div className="chrono-tree__month">
+              <button
+                type="button"
+                className="chrono-tree__month-toggle"
+                aria-expanded={isMonthOpen}
+                title={t(isMonthOpen ? "chrono.collapseMonth" : "chrono.expandMonth", {month})}
+                onClick={() => toggleMonth(group.month)}
+              >
+                <span className="chrono-tree__month-name">{month}</span>
+                <span className="chrono-tree__month-year">{year}</span>
+                <Icon
+                  data={isMonthOpen ? ChevronDown : ChevronRight}
+                  size={14}
+                  className="chrono-tree__month-chevron"
+                />
+              </button>
+              <button
+                type="button"
+                className="chrono-tree__month-collapse-days"
+                title={t("chrono.collapseDays")}
+                aria-label={t("chrono.collapseDays")}
+                disabled={!hasOpenDays}
+                onClick={() => collapseDaysInMonth(group.month)}
+              >
+                <Icon data={ChevronsCollapseVerticalToLine} size={14} />
+              </button>
+            </div>
 
             {isMonthOpen && (
               <div className="chrono-tree__month-body">
@@ -175,7 +215,7 @@ export function ChronoTree({repoRoot}: Props) {
                   }
 
                   const {day} = segment;
-                  const isDateOpen = expandedDate === day.date;
+                  const isDateOpen = expandedDateSet.has(day.date);
                   const isToday = day.date === today;
 
                   return (
@@ -190,7 +230,7 @@ export function ChronoTree({repoRoot}: Props) {
                         className={`chrono-tree__bead${isDateOpen ? " chrono-tree__bead--expanded" : ""}${isToday ? " chrono-tree__bead--today" : ""}`}
                         aria-expanded={isDateOpen}
                         title={day.date}
-                        onClick={() => setChronoExpandedDate(isDateOpen ? null : day.date)}
+                        onClick={() => toggleDate(day.date)}
                       >
                         <span className="chrono-tree__date">{day.date}</span>
                         {isToday ? (
@@ -213,14 +253,14 @@ export function ChronoTree({repoRoot}: Props) {
                             </Text>
                           ) : (
                             day.types.map((typeGroup) => {
-                              const typeOpen = openType === typeGroup.type;
+                              const typeOpen = openTypes[day.date] === typeGroup.type;
                               return (
                                 <div className="chrono-tree__type" key={typeGroup.type}>
                                   <button
                                     type="button"
                                     className={`chrono-tree__type-button${typeOpen ? " chrono-tree__type-button--open" : ""}`}
                                     aria-expanded={typeOpen}
-                                    onClick={() => setOpenType(typeOpen ? null : typeGroup.type)}
+                                    onClick={() => toggleType(day.date, typeGroup.type)}
                                   >
                                     <span
                                       className={`chrono-tree__type-dot chrono-tree__type-dot--${typeGroup.type}`}

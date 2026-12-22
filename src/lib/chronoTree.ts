@@ -335,16 +335,38 @@ export function isMonthExpanded(
   return overrides[month] ?? month === newestMonth;
 }
 
-/** Сеансовое состояние месяцев: переопределения пользователя + раскрытая дата. */
+/** Сеансовое состояние месяцев и раскрытых дат (VSV-REQ-00008/00015). */
 export interface ChronoMonthState {
   overrides: Record<string, boolean>;
-  expandedDate: string | null;
+  /** Раскрытые даты (`YYYY-MM-DD`); одновременно может быть раскрыто несколько. */
+  expandedDates: string[];
+}
+
+/**
+ * Переключить раскрытие одной даты (VSV-REQ-00015): несколько дат могут быть
+ * раскрыты одновременно, повторный клик сворачивает только эту дату.
+ */
+export function toggleChronoDate(
+  expandedDates: readonly string[],
+  date: string,
+): string[] {
+  return expandedDates.includes(date)
+    ? expandedDates.filter((d) => d !== date)
+    : [...expandedDates, date];
+}
+
+/** Убрать из раскрытых все даты указанного месяца (кнопка «Свернуть все дни»). */
+export function collapseChronoDaysInMonth(
+  expandedDates: readonly string[],
+  month: string,
+): string[] {
+  return expandedDates.filter((date) => !isDateInMonth(date, month));
 }
 
 /**
  * Клик по карточке месяца: переключает раскрытие; свёртка месяца закрывает
- * раскрытую дату внутри него, чтобы состояние не оставалось «в воздухе»
- * (VSV-REQ-00008). Раскрытая дата другого месяца не затрагивается.
+ * все раскрытые даты внутри него, чтобы состояние не оставалось «в воздухе»
+ * (VSV-REQ-00008/00015). Раскрытые даты других месяцев не затрагиваются.
  */
 export function toggleChronoMonthState(
   state: ChronoMonthState,
@@ -353,10 +375,9 @@ export function toggleChronoMonthState(
 ): ChronoMonthState {
   const expanded = isMonthExpanded(month, newestMonth, state.overrides);
   const overrides = {...state.overrides, [month]: !expanded};
-  // месяц был раскрыт и теперь сворачивается — закрываем дату внутри него
-  const expandedDate =
-    expanded && state.expandedDate != null && isDateInMonth(state.expandedDate, month)
-      ? null
-      : state.expandedDate;
-  return {overrides, expandedDate};
+  // месяц был раскрыт и теперь сворачивается — закрываем все даты внутри него
+  const expandedDates = expanded
+    ? collapseChronoDaysInMonth(state.expandedDates, month)
+    : [...state.expandedDates];
+  return {overrides, expandedDates};
 }

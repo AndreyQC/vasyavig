@@ -5,6 +5,10 @@
 # Секреты — только в формате crypto__<ENV_VAR>__<fernet> (или пустые).
 #
 # Секция llm — схема data-graph-tauri (providers/models/roles/api_format…).
+# Протокол API: openai_chat (дефолт), anthropic_messages, openai_responses
+# (в ассистенте vasyavig последний пока не поддерживается — явная ошибка).
+# auth: bearer | x_api_key (дефолт: anthropic_messages — x_api_key, остальные — bearer).
+# headers провайдера/модели передаются в HTTP-запрос; значения могут быть crypto-токенами.
 
 version: 1
 
@@ -41,6 +45,16 @@ llm:
       # temperature: 0.2
       # max_tokens: 4096
       # base_url/api_key можно задать и на модели (override провайдера)
+      # api_format: anthropic_messages  # override формата провайдера
+      # api_path: /messages             # явный override пути endpoint
+      # auth: x_api_key                 # override вида авторизации (bearer | x_api_key)
+      # anthropic_version: "2023-06-01"
+      # headers:                        # доп. заголовки (override/дополнение провайдера)
+      #   x-opencode-session: ses-…
+      capabilities:                     # без tools=true чат с агентом откажет (noTools)
+        streaming: true
+        json_mode: false
+        tools: false                    # true — инструменты/чат с агентом (VSV-REQ-00022)
       # external: false
       # system_prompt_path: prompts/system.md
       # user_prompt_template: prompts/user.md
@@ -123,3 +137,16 @@ app:
     audit:
       enabled: true
       retain_runs: 50
+
+# ---------------------------------------------------------------------------
+# Задел под asisay_memory_service (agent_memory_service, VSV-REQ-00023).
+# Секция читается будущим клиентом сервиса (parseMemoryConnection); по
+# умолчанию ВЫКЛЮЧЕНА. При выключенном/недоступном сервисе поиск и чат
+# работают на локальном движке. Токен — только crypto__<ENV>__<ciphertext>
+# (plain-секреты отклоняются), роль reader достаточна для поиска.
+# ---------------------------------------------------------------------------
+# memory:
+#   enabled: false
+#   base_url: https://memory.example
+#   space: personal-tasks
+#   token: crypto__VASYAVIG_MEMORY_TOKEN__<ciphertext>

@@ -44,6 +44,7 @@
     "today": "today",
     "expandMonth": "Expand {{month}}",
     "collapseMonth": "Collapse {{month}}",
+    "collapseDays": "Collapse all days",
     "empty": "No plans, tasks or checkpoints in harness_docs",
     "emptyDay": "No documents found for this date",
     "loading": "Reading harness_docs structure…",
@@ -127,7 +128,10 @@
     "close": "Close",
     "closeOthers": "Close others",
     "closeRight": "Close to the right",
-    "closeAll": "Close all"
+    "closeAll": "Close all",
+    "pin": "Pin tab",
+    "unpin": "Unpin tab",
+    "pinned": "Pinned tab"
   },
   "diskSync": {
     "changed": "The file changed on disk. Choose what to do with your edits.",
@@ -296,6 +300,76 @@
   },
   "assistant": {
     "title": "Assistant",
+    "tabs": {
+      "actions": "Actions",
+      "search": "Search",
+      "chat": "Chat"
+    },
+    "search": {
+      "placeholder": "Search catalog and harness…",
+      "run": "Search",
+      "filters": "Filters",
+      "filtersCount": "Filters ({{count}})",
+      "hint": "Space-separated words are AND; quoted phrase is an exact substring; case and ё/е are ignored, no stemming.",
+      "filter": {
+        "type": "Document type",
+        "status": "Task status",
+        "dateFrom": "Date from",
+        "dateTo": "Date to",
+        "project": "Project",
+        "domain": "Domain",
+        "assignee": "Assignee",
+        "any": "any",
+        "reset": "Reset filters"
+      },
+      "status": {
+        "open": "open",
+        "in_progress": "in_progress",
+        "done": "done",
+        "cancelled": "cancelled"
+      },
+      "searching": "Searching…",
+      "indexing": "Indexing: {{done}} of {{total}}",
+      "cancel": "Cancel",
+      "emptyQuery": "Enter a query or select at least one filter.",
+      "error": "Search error: {{error}}",
+      "cancelled": "Search cancelled.",
+      "revealUnavailable": "Document opened. Jump to match is unavailable in WYSIWYG mode — use in-document search.",
+      "shown": "Showing {{shown}} of {{total}} — refine the query or filters",
+      "found": "Found: {{total}}",
+      "empty": "Nothing found.",
+      "results": "Search results",
+      "source": {
+        "open": "tab",
+        "registry": "harness",
+        "file": "file",
+        "memory": "memory"
+      }
+    },
+    "chat": {
+      "hint": "The agent searches the open catalog and harness and answers with source links. History lives until restart.",
+      "clear": "Clear",
+      "empty": "Ask a question — the agent will use search and tools.",
+      "you": "You",
+      "agent": "Agent",
+      "cancelledMark": "stopped",
+      "sources": "Sources",
+      "unconfirmedCitation": "The answer contains a citation not confirmed by tool results.",
+      "maskTitle": "Send preview",
+      "maskHint": "Sensitive values found: {{count}}. Only placeholders are sent to the model.",
+      "maskConfirm": "Confirm and send",
+      "maskCancel": "Cancel",
+      "running": "Agent is working…",
+      "stop": "Stop",
+      "placeholder": "Ask the agent (Enter — send, Shift+Enter — new line)",
+      "send": "Send",
+      "noModel": "No model configured — chat is unavailable.",
+      "noTools": "The selected model does not support tools — choose a tools-capable model or use the Search tab.",
+      "cancelled": "Request cancelled.",
+      "error": "Model error: {{error}}",
+      "limitReached": "Tool step limit reached ({{rounds}}) — the answer was stopped.",
+      "maskCancelled": "Send cancelled — the model was not called."
+    },
     "toggle": "Assistant panel",
     "close": "Close panel",
     "settings": "Model settings",
