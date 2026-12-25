@@ -46,6 +46,29 @@
   background: var(--tint);
 }
 
+/* Корешок (имя + путь + switcher) липнет к верху скролла сайдбара в
+   границах своей секции корня (VSV-REQ-00024). Непрозрачный тинт +
+   z-index выше липкого заголовка месяца (.chrono-tree__month). */
+.root-section__card {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: calc(-1 * var(--g-spacing-2)) calc(-1 * var(--g-spacing-2)) 0;
+  padding: var(--g-spacing-2);
+  border: 1px solid color-mix(
+    in srgb,
+    var(--accent, var(--g-color-base-brand)) 45%,
+    var(--g-color-line-generic)
+  );
+  border-radius: var(--g-border-radius-m);
+  background: var(--tint);
+}
+
+/* Свёрнутый корень оставляет только карточку корешка. */
+.root-section--collapsed .root-section__card {
+  margin-bottom: calc(-1 * var(--g-spacing-2));
+}
+
 .root-section__header {
   display: flex;
   align-items: center;
@@ -55,10 +78,6 @@
   /* план 20261028_002 (D1): клик по заголовку сворачивает/разворачивает секцию */
   cursor: pointer;
   user-select: none;
-}
-
-.root-section--collapsed .root-section__header {
-  margin-bottom: 0;
 }
 
 .root-section__chevron {

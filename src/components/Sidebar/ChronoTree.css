@@ -40,7 +40,8 @@
 
 .chrono-tree__month {
   position: sticky;
-  top: 0;
+  /* под липким корешком корня (высоту задаёт RootSection, VSV-REQ-00024) */
+  top: var(--root-card-h, 0px);
   z-index: 4;
   display: flex;
   align-items: center;
@@ -126,8 +127,8 @@
 .chrono-tree__day {
   position: relative;
   padding: 2px 0;
-  /* не прятать дату под липким ярлыком месяца при автоскролле */
-  scroll-margin-top: 40px;
+  /* не прятать дату под липким корешком и ярлыком месяца при автоскролле */
+  scroll-margin-top: calc(var(--root-card-h, 0px) + 40px);
 }
 
 .chrono-tree__dot {
