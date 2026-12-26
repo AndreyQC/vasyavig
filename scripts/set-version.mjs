@@ -19,10 +19,22 @@ if (!raw) {
 }
 
 const version = raw.replace(/^v/, "");
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/;
+// Windows MSI (WiX) принимает в prerelease только числовые идентификаторы
+// не больше 65535 — например 0.2.0-1, но не 0.2.0-rc.1.
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*)(\.(0|[1-9]\d*))*)?$/;
 if (!SEMVER.test(version)) {
-  console.error(`Некорректная версия '${raw}': ожидается X.Y.Z или vX.Y.Z`);
+  console.error(
+    `Некорректная версия '${raw}': ожидается X.Y.Z или vX.Y.Z; ` +
+      "prerelease для Windows MSI — только числовые идентификаторы (например X.Y.Z-1)",
+  );
   process.exit(2);
+}
+if (version.includes("-")) {
+  const parts = version.slice(version.indexOf("-") + 1).split(".");
+  if (parts.some((part) => Number(part) > 65535)) {
+    console.error("Числовой prerelease-идентификатор не может быть больше 65535 (ограничение Windows MSI)");
+    process.exit(2);
+  }
 }
 
 let changed = 0;

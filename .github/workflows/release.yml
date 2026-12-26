@@ -27,7 +27,7 @@ jobs:
         shell: bash
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -45,21 +45,30 @@ jobs:
             RAW="$REF_NAME"
           fi
           VERSION="${RAW#v}"
-          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Некорректная версия '$RAW' (ожидается X.Y.Z или vX.Y.Z)"
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*)?$ ]]; then
+            echo "::error::Некорректная версия '$RAW' (ожидается X.Y.Z или vX.Y.Z; prerelease для Windows MSI — только числовые идентификаторы, например X.Y.Z-1)"
             exit 1
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            IFS='.' read -r -a PARTS <<< "${VERSION#*-}"
+            for PART in "${PARTS[@]}"; do
+              if (( 10#$PART > 65535 )); then
+                echo "::error::Числовой prerelease-идентификатор '$PART' больше 65535 (ограничение Windows MSI)"
+                exit 1
+              fi
+            done
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "Версия: $VERSION, тег: v$VERSION"
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 12
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -106,7 +115,7 @@ jobs:
           fi
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vasyavig-windows-${{ steps.ver.outputs.version }}
           path: release-assets/

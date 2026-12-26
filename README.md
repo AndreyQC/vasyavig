@@ -84,9 +84,10 @@ npx tsc --noEmit      # проверка типов
 3. Закоммитить изменения, поставить тег и запушить его:
    `git tag vX.Y.Z && git push origin vX.Y.Z`.
 4. Workflow проверит типы и тесты, соберёт бандлы и создаст GitHub Release
-   `vX.Y.Z` с notes из `CHANGELOG.md`. Теги с суффиксом (`vX.Y.Z-rc.1`)
-   публикуются как prerelease; если секции в CHANGELOG нет — notes
-   генерируются GitHub.
+   `vX.Y.Z` с notes из `CHANGELOG.md`. Теги с числовым суффиксом
+   (`vX.Y.Z-1`) публикуются как prerelease (Windows MSI принимает только
+   числовые prerelease-идентификаторы ≤ 65535 — `-rc.1` отклоняется до
+   сборки); если секции в CHANGELOG нет — notes генерируются GitHub.
 
 Ручной запуск: Actions → **Release** → *Run workflow* (версия `X.Y.Z`;
 тег `vX.Y.Z` создаётся от выбранного коммита).
