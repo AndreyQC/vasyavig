@@ -59,9 +59,9 @@ describe("uiStore.pendingCreateKind (план 20261028_004, D3)", () => {
   });
 });
 
-describe("uiStore.treeView / chronoSession (VSV-REQ-00001/00004/00015)", () => {
+describe("uiStore.treeViews / chronoSession (VSV-REQ-00001/00004/00015)", () => {
   it("вид по умолчанию — файлы, сессия хронографа пустая", () => {
-    expect(useUiStore.getState().treeView).toBe("files");
+    expect(useUiStore.getState().treeViews).toEqual({});
     expect(useUiStore.getState().chronoSession).toEqual({});
   });
 
@@ -72,11 +72,22 @@ describe("uiStore.treeView / chronoSession (VSV-REQ-00001/00004/00015)", () => {
       openTypes: {"2026-12-10": "plan"},
       monthOverrides: {},
     }));
-    s.setTreeView("chrono");
-    expect(useUiStore.getState().treeView).toBe("chrono");
+    s.setTreeView("/repo", "chrono");
+    expect(useUiStore.getState().treeViews["/repo"]).toBe("chrono");
     expect(useUiStore.getState().chronoSession["/repo"]?.expandedDates).toEqual(["2026-12-10"]);
-    s.setTreeView("files");
+    s.setTreeView("/repo", "files");
     expect(useUiStore.getState().chronoSession["/repo"]?.expandedDates).toEqual(["2026-12-10"]);
+  });
+
+  it("вид просмотра независим по корням (VSV-REQ-00001 v4)", () => {
+    const s = useUiStore.getState();
+    s.setTreeView("/a", "chrono");
+    s.setTreeView("/b", "files");
+    const views = useUiStore.getState().treeViews;
+    expect(views["/a"]).toBe("chrono");
+    expect(views["/b"]).toBe("files");
+    // корень без настройки использует дефолт — файлы
+    expect(views["/c"] ?? "files").toBe("files");
   });
 
   it("сессия хронографа разделена по корням", () => {

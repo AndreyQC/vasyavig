@@ -68,6 +68,29 @@ npx tsc --noEmit      # проверка типов
 доходят до HTTP-запроса; для чата с агентом включите
 `capabilities.tools: true` у модели.
 
+## Релизы
+
+Релизы публикуются на GitHub автоматически workflow
+`.github/workflows/release.yml` (Windows: NSIS `.exe`, `.msi`,
+`SHA256SUMS.txt`).
+
+Порядок выпуска:
+
+1. Внести изменения в `CHANGELOG.md` (секция `## [Unreleased]`).
+2. Переименовать её в `## [X.Y.Z] - YYYY-MM-DD` (оставив пустой
+   `## [Unreleased]`) и поднять версию: `pnpm version:set X.Y.Z` —
+   синхронизирует `package.json`, `src-tauri/tauri.conf.json`,
+   `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`.
+3. Закоммитить изменения, поставить тег и запушить его:
+   `git tag vX.Y.Z && git push origin vX.Y.Z`.
+4. Workflow проверит типы и тесты, соберёт бандлы и создаст GitHub Release
+   `vX.Y.Z` с notes из `CHANGELOG.md`. Теги с суффиксом (`vX.Y.Z-rc.1`)
+   публикуются как prerelease; если секции в CHANGELOG нет — notes
+   генерируются GitHub.
+
+Ручной запуск: Actions → **Release** → *Run workflow* (версия `X.Y.Z`;
+тег `vX.Y.Z` создаётся от выбранного коммита).
+
 ## Документация
 
 Технические детали, архитектура и история решений:

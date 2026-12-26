@@ -10,28 +10,37 @@ const VIEWS: {view: TreeView; icon: typeof Files; labelKey: string}[] = [
   {view: "docs", icon: BookOpen, labelKey: "chrono.viewDocs"},
 ];
 
+interface Props {
+  repoRoot: string;
+}
+
 /**
- * Сегмент из трёх кнопок под строкой пути harness-корня (VSV-REQ-00001, R1):
- * файлы / хронограф / «только docs». «Docs» зарезервирована и неактивна (R9);
- * хронограф — вид внутри режима tree, а не четвёртый `SidebarMode`.
+ * Сегмент кнопок под строкой пути harness-корня (VSV-REQ-00001, R1):
+ * файлы / хронограф / «только docs». Вид независим для каждого корня
+ * (v4: `treeViews[repoRoot]`, по умолчанию `files`). «Docs» зарезервирована
+ * и неактивна (R9); хронограф — вид внутри режима tree, а не четвёртый
+ * `SidebarMode`. Список `VIEWS` расширяемый под будущие кнопки (задачи,
+ * документация — VSV-REQ-00024).
  */
-export function ViewSwitcher() {
+export function ViewSwitcher({repoRoot}: Props) {
   const {t} = useTranslation();
-  const treeView = useUiStore((s) => s.treeView);
+  const treeView = useUiStore((s) => s.treeViews[repoRoot] ?? "files");
   const setTreeView = useUiStore((s) => s.setTreeView);
 
   return (
     <div className="view-switcher" role="group" aria-label={t("chrono.switcher")}>
       {VIEWS.map(({view, icon, labelKey}) => {
         const label = t(labelKey);
+        const active = treeView === view;
         const button = (
           <Button
-            view={treeView === view ? "normal" : "flat"}
+            className={`view-switcher__button${active ? " view-switcher__button--active" : ""}`}
+            view={active ? "normal" : "flat"}
             size="s"
             disabled={view === "docs"}
-            aria-pressed={treeView === view}
+            aria-pressed={active}
             aria-label={label}
-            onClick={() => setTreeView(view)}
+            onClick={() => setTreeView(repoRoot, view)}
           >
             <Icon data={icon} size={14} />
           </Button>

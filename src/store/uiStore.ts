@@ -95,8 +95,11 @@ interface UiState {
   pendingMermaidEdit: MermaidEditRequest | null;
   /** Содержимое сайдбара; сессионное — в persist не попадает (partialize). */
   sidebarMode: SidebarMode;
-  /** Вид в режиме tree: файлы / хронограф / docs (VSV-REQ-00001, R1). */
-  treeView: TreeView;
+  /**
+   * Вид в режиме tree по каждому корню: файлы / хронограф / docs
+   * (VSV-REQ-00001 v4). По умолчанию — `files`.
+   */
+  treeViews: Record<string, TreeView>;
   /** Сессионное состояние хронографа по корням (VSV-REQ-00015). */
   chronoSession: Record<string, ChronoSession>;
   /** Открыта ли вкладка «Граф» в главной панели. */
@@ -122,8 +125,8 @@ interface UiState {
 
   setTheme: (theme: ThemeMode) => void;
   setSidebarMode: (mode: SidebarMode) => void;
-  /** Переключение вида tree; сессионное состояние хронографа не сбрасывается. */
-  setTreeView: (view: TreeView) => void;
+  /** Переключение вида tree для корня; сессионное состояние хронографа не сбрасывается. */
+  setTreeView: (repoRoot: string, view: TreeView) => void;
   setChronoSession: (
     repoRoot: string,
     updater: (session: ChronoSession) => ChronoSession,
@@ -175,7 +178,7 @@ export const useUiStore = create<UiState>()(
       pendingTocPath: null,
       pendingMermaidEdit: null,
       sidebarMode: "tree",
-      treeView: "files",
+      treeViews: {},
       chronoSession: {},
       graphTabOpen: false,
       mainPane: "doc",
@@ -186,7 +189,8 @@ export const useUiStore = create<UiState>()(
 
       setTheme: (theme) => set({theme}),
       setSidebarMode: (mode) => set({sidebarMode: mode}),
-      setTreeView: (view) => set({treeView: view}),
+      setTreeView: (repoRoot, view) =>
+        set((s) => ({treeViews: {...s.treeViews, [repoRoot]: view}})),
       setChronoSession: (repoRoot, updater) =>
         set((s) => ({
           chronoSession: {

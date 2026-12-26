@@ -7,8 +7,14 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-26
+
 ### Added
 
+- **GitHub Releases**: workflow `.github/workflows/release.yml` — при push
+  тега `vX.Y.Z` (и вручную из Actions) собирает Windows-инсталляторы NSIS и
+  MSI, считает `SHA256SUMS.txt` и публикует GitHub Release с notes из этого
+  файла; `pnpm version:set X.Y.Z` синхронизирует версию во всех файлах.
 - **Multi-root workspace**: работа сразу с несколькими корневыми папками —
   секции дерева на каждый корень, добавление/удаление корней (кнопка,
   контекстное меню, drag-and-drop папки в окно добавляет корень, а не
