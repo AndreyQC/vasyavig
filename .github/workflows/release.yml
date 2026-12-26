@@ -1,0 +1,140 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия релиза: X.Y.Z или vX.Y.Z (тег будет vX.Y.Z)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows installer + GitHub Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: ver
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            RAW="$INPUT_VERSION"
+          else
+            RAW="$REF_NAME"
+          fi
+          VERSION="${RAW#v}"
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Некорректная версия '$RAW' (ожидается X.Y.Z или vX.Y.Z)"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Версия: $VERSION, тег: v$VERSION"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Sync version files
+        run: pnpm version:set "${{ steps.ver.outputs.version }}"
+
+      - name: Type check
+        run: pnpm exec tsc --noEmit
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build Windows bundles
+        run: pnpm tauri build
+
+      - name: Collect artifacts and checksums
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp src-tauri/target/release/bundle/msi/*.msi release-assets/
+          cp src-tauri/target/release/bundle/nsis/*.exe release-assets/
+          (cd release-assets && sha256sum *.msi *.exe > SHA256SUMS.txt)
+          ls -la release-assets
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Extract release notes
+        run: |
+          set -euo pipefail
+          node scripts/changelog-section.mjs "${{ steps.ver.outputs.version }}" > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::warning::Секция CHANGELOG.md для версии ${{ steps.ver.outputs.version }} не найдена — GitHub сгенерирует notes автоматически"
+          fi
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vasyavig-windows-${{ steps.ver.outputs.version }}
+          path: release-assets/
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ -s release-notes.md ]; then
+            NOTES_ARGS=(--notes-file release-notes.md)
+          else
+            NOTES_ARGS=(--generate-notes)
+          fi
+          PRE_ARGS=()
+          if [[ "$VERSION" == *-* ]]; then
+            PRE_ARGS=(--prerelease)
+          fi
+          TARGET_ARGS=()
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TARGET_ARGS=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$TAG" \
+            --title "Vasyavig $VERSION" \
+            "${NOTES_ARGS[@]}" "${PRE_ARGS[@]}" "${TARGET_ARGS[@]}" \
+            release-assets/*
